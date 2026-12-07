@@ -1,3 +1,11 @@
+<div align="center">
+
+<img src="docs/assets/snes-native-banner.webp" alt="snes-native — Super Nintendo and Super Famicom native AOT concept artwork" width="100%" />
+
+</div>
+
+<sub>Concept artwork, not a runtime screenshot. Super FX and other enhancement chips shown are future targets, not certified features.</sub>
+
 # snes-native
 
 **Original Super Nintendo software, offline native execution.**

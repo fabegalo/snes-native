@@ -1,3 +1,11 @@
+<div align="center">
+
+<img src="docs/assets/snes-native-banner.webp" alt="snes-native — arte conceitual de execução nativa AOT do Super Nintendo e Super Famicom" width="100%" />
+
+</div>
+
+<sub>Arte conceitual, não uma captura do runtime. Super FX e outros chips mostrados são metas futuras, não funcionalidades certificadas.</sub>
+
 # snes-native
 
 **Software original do Super Nintendo, execução nativa preparada offline.**
