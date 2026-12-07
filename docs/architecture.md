@@ -9,8 +9,8 @@ ps3-native, xone-native and megadrive-native. They are not seven machine process
 | --- | --- |
 | Launcher/import/preparation | `scripts/snes.py`: inspect, import, prepare and supervise the actual native executable |
 | Desktop launcher (optional) | `launcher/`: Qt 6 front end; `launcher/probe.py` reuses `scripts/content.py`, Prepare/Play run `scripts/snes.py`; no hardware or AOT code linked |
-| Catalog | `scripts/content.py`: immutable source and payload SHA-256, copier header, revision, region, mapping, chip and save size |
-| Offline AOT / native execution | `scripts/codegen.py`, `scripts/adapt.py`, CMake: address-bound operations with all four M/X widths; native SPC700 IPL/RAM operations |
+| Catalog | `scripts/content.py`: immutable source and payload SHA-256, copier header, revision, region, mapping, chip and save size; `scripts/family.py`: adapter profile, board wiring and read-only secondary media validation |
+| Offline AOT / native execution | `scripts/codegen.py`, `scripts/adapt.py`, `scripts/family_adapt.py`, `scripts/ram_aot.py`, CMake: address-bound operations with all four M/X widths; native SPC700 IPL/RAM and SGB SM83 operations; `src/native.cpp` maps each fetch to its physical memory kind and offset |
 | Integrated hardware | Pinned ares SFC CPU, SMP, S-DSP, PPU, memory, buses, scheduler, DMA/HDMA, interrupt and controller devices |
 | Original / Native/Enhanced GPU | Original accurate software PPU; same canonical state is mandatory for any future enhanced renderer |
 | Original software | User-supplied cartridge RESET code and SPC700 IPL; future BS-X/SGB firmware remains original software |
@@ -98,7 +98,16 @@ The raw cartridge importer accepts 32 KiB..8 MiB images, optional copier headers
 validated mapping identifiers and RESET vectors. It rejects ambiguous header scores.
 It records revision/region and recognizes common enhancement-chip identifiers without
 pretending to distinguish every physical board or DSP revision. Unknown metadata is
-not mapped to a supported default. Archives, interleaving and ExLoROM remain outside
+not mapped to a supported default.
+
+Adapter cartridges select an experimental profile: SGB1/SGB2 (ICD with a native
+SM83 over the Game Boy cartridge and its 256-byte boot ROM), Satellaview/BS-X (MCC,
+download RAM and a BS Memory pack) and Sufami Turbo (two slots). Their secondary
+media are read-only options with size, header and mapper checks; CGB-only software,
+unqualified Game Boy mappers and BS flash packs without explicit chip identity are
+refused. `family_adapt.py` derives the MCC native address query from the pinned
+mapping code instead of duplicating it. Owned fixtures exercise this wiring; it is
+not evidence that original SGB or BS-X firmware boots. Archives, interleaving and ExLoROM remain outside
 the importer. Standard LoROM/HiROM/ExHiROM wiring is declared in BML, protected by the
 compiled contract and consumed by the same bus for CPU and DMA.
 
@@ -109,8 +118,8 @@ must state exactly what ran. Game Boy Color-only cartridges are outside SGB1/SGB
 
 Next work is driven by shared failures: broaden native writable-code coverage and
 memory mappings, validate saves and original game progression, then add Super FX and
-SA-1 AOT, remaining chips, original SGB1/SGB2 processing/communication, Satellaview
-MCC/BS Memory and authentic BS-X city/content flows, and Sufami Turbo. Each requires
+SA-1 AOT and remaining chips, and qualify the adapter profiles with original SGB1/SGB2
+boot and communication, authentic BS-X city/content flows and more Sufami Turbo media. Each requires
 its own firmware, hardware and timing evidence. Broadcast services or absent media
 must not be fabricated to claim compatibility.
 

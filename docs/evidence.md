@@ -125,5 +125,9 @@ This regression uses private temporary state, and checks battery-backed SRAM
 loading/writeback/reload and invalid save lengths when the cartridge has it.
 It never replaces the user's save. It does not verify a game's own save UI.
 
+`python tests/family_smoke.py all` runs owned SGB1, SGB2, BS-X and Sufami Turbo
+fixtures through the same offline preparation and native machine. No dated result
+of it is recorded here yet; only the Sufami Turbo row above uses an original BIOS.
+
 No full campaign, physical controller, physical-console pixel/audio/timing
 conformance, enhancement-chip model or original BS-X/SGB boot is certified.

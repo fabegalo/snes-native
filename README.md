@@ -61,7 +61,7 @@ The running machine never invokes a compiler. `preparation.json` records the
 analysis and explicitly marks whole-game completeness as unproven. An unknown
 variant still produces **AOT_MISS (exit 3)** rather than a hidden execution fallback.
 Legacy RAM captures remain optional additional inputs for diagnosed cases.
-There is no instruction-interpreter or JIT fallback for the main CPU or SPC700.
+There is no instruction-interpreter or JIT fallback for the main CPU, SPC700 or SGB SM83.
 
 Place your own authorized files here (create the directories after cloning):
 
@@ -69,17 +69,29 @@ Place your own authorized files here (create the directories after cloning):
 | --- | --- |
 | Raw SNES cartridges (`.sfc` / `.smc`) | `content/roms/snes/` |
 | SPC700 IPL, exactly 64 bytes | `content/firmware/spc700/ipl.rom` |
-| Original BS-X cartridge, future profile | `content/firmware/satellaview/original/` |
+| Original BS-X cartridge (experimental profile) | `content/firmware/satellaview/original/` |
 | Modified BS-X dumps, kept separate | `content/firmware/satellaview/modified/` |
-| Future SGB-compatible Game Boy cartridges | `content/roms/super-game-boy/` |
-| Future SGB1/SGB2 cartridge and boot firmware | `content/firmware/super-game-boy/` |
+| SGB-compatible Game Boy cartridges (experimental profile) | `content/roms/super-game-boy/` |
+| SGB1/SGB2 cartridge and 256-byte boot ROM | `content/firmware/super-game-boy/` |
 
 Ordinary SNES consoles have no separate system boot BIOS. The audio processor's
 IPL is required. `--ipl path/to/ipl.rom` overrides its default location. Archives
 and interleaved dumps are not accepted. A 512-byte copier header is recognized;
 the original file remains unchanged. Header metadata does not establish authenticity.
 Game Boy Color-only software is incompatible with original SGB1/SGB2 hardware.
-Folders for future profiles do not imply that those profiles can run.
+
+Adapter cartridges are recognized from their header and take their secondary media
+as read-only options; media that does not belong to the profile is refused:
+
+| Adapter (primary cartridge) | Options |
+| --- | --- |
+| Super Game Boy / Super Game Boy 2 | `--gb-rom <Game Boy cartridge>` and `--gb-boot <matching 256-byte boot ROM>`, both required; linear, MBC1, MBC3 and MBC5 mappers only |
+| Satellaview / BS-X | `--bs-memory <512 KiB mask-ROM pack>`, or `--bs-flash <1 MiB pack>` with `--bs-flash-info <chip identity>`; no serial is invented |
+| Sufami Turbo | `--slot-a` / `--slot-b <Sufami Turbo cartridge>` |
+
+These profiles are experimental. Owned fixtures exercise their wiring, and the original
+Sufami Turbo BIOS has run with a supplied cartridge (see the evidence). An original
+SGB or BS-X boot is not certified. The desktop launcher does not yet pass these options.
 
 For a bounded headless session:
 
@@ -96,6 +108,8 @@ also maps XInput controller 1. Physical controller behavior requires separate te
 Imports, generated sources, compiled machines, discovery images, state and diagnostics
 stay in ignored `.local/`. Cartridge saves use `.local/state/<ROM SHA-256>/save.ram`,
 outside disposable AOT caches, with length validation and atomic replacement.
+Adapter profiles use `.local/state/<profile>/<SHA-256>/`; battery-backed secondary
+media saves use `.local/state/media/<media SHA-256>/`.
 The launcher prevents simultaneous sessions from sharing a save directory. A forced
 termination can leave `session.lock`; remove it only after verifying the session ended.
 Diagnostics retain the last frame (PPM), the first ten seconds of 48 kHz stereo PCM
@@ -141,9 +155,10 @@ their interactive adapters and runtime behavior are unqualified. Original softwa
 PPU is selected. Native/Enhanced rendering is not implemented and must preserve the
 same state, effects and timing when added.
 
-Super FX, SA-1, DSP-1/2/3/4, CX4, S-DD1, SPC7110, other documented boards,
-Super Game Boy 1/2, Satellaview/BS-X, Sufami Turbo, SNES Jr./SFC Jr. and peripheral
-variants require independent implementation and evidence. Upstream device code or
+Super Game Boy 1/2, Satellaview/BS-X and Sufami Turbo have experimental adapter
+profiles (above); each still needs its own original-firmware evidence. Super FX, SA-1,
+DSP-1/2/3/4, CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
+peripheral variants require independent implementation and evidence. Upstream device code or
 a shared CPU does not establish support. The original BS-X city/menu is cartridge
 software; future BS-X execution must run it, rather than fabricate a system BIOS UI.
 
