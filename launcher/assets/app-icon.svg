@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- snes-native launcher icon: original artwork, BSD-3-Clause. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a1f86"/>
+      <stop offset="1" stop-color="#160b33"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="62" fill="url(#tile)" stroke="#a985ff" stroke-opacity="0.6" stroke-width="6"/>
+  <g stroke="#ffffff" stroke-opacity="0.35" stroke-width="5">
+    <circle cx="128" cy="77" r="28" fill="#4d7cff"/>
+    <circle cx="179" cy="128" r="28" fill="#e5484d"/>
+    <circle cx="128" cy="179" r="28" fill="#f5c33b"/>
+    <circle cx="77" cy="128" r="28" fill="#3fbf6f"/>
+  </g>
+</svg>

@@ -29,6 +29,14 @@ No sljit/JIT library is linked by this project.
 - fabegalo's native projects: shared architecture and BSD project conventions; the
   Win32 host adapter follows the author's megadrive-native adapter.
 
+## Desktop launcher
+
+The optional launcher in `launcher/` uses Qt 6 (Core, Gui, Qml, Quick, Quick Controls
+and Svg), The Qt Company and contributors, under the LGPL-3.0. It links Qt dynamically
+and is not built when Qt is absent; Qt is not vendored or fetched. A binary package
+that ships the Qt libraries must include their license texts and allow them to be
+replaced. The launcher's own code and artwork are BSD-3-Clause.
+
 ## Local validation inputs
 
 [Gothicvania v1.0.0](https://github.com/donth77/snes-homebrew/releases/tag/v1.0.0)

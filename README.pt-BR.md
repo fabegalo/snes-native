@@ -92,6 +92,33 @@ segundos iniciais de PCM estéreo de 48 kHz em WAV e contadores reais em JSON.
 Capturas de descoberta têm limite de 1 GiB/200 arquivos por combinação ROM/IPL.
 Não publique esses dados de software proprietário.
 
+### Launcher desktop
+
+**snes-native** é um front end desktop opcional em Qt 6 sobre `scripts/snes.py`: barra
+lateral com Início, Biblioteca, Firmware, Configurações e Sobre, em inglês ou português do
+Brasil. Não liga código de hardware nem AOT e não imita menu de console.
+
+- **Biblioteca** referencia seus cartuchos `.sfc` / `.smc` onde estão; os originais são
+  apenas lidos. `scripts/content.py` identifica cada arquivo, então mapeamento, chip de
+  aprimoramento e região vêm do mesmo importador da CLI. Um PNG/JPEG/WebP com o mesmo nome,
+  ao lado do arquivo ou numa pasta `covers/`, substitui a arte de cartucho gerada.
+- **Firmware** seleciona o IPL de 64 bytes do SPC700 passado à CLI com `--ipl`.
+- **Preparar / Jogar** executam `snes.py prepare|play`, mostrando as etapas e a saída da CLI.
+  Uma parada AOT_MISS é informada como tal. Jogar exige Windows x64.
+- A biblioteca e as configurações ficam em `.local/launcher/`. Remover uma entrada nunca apaga arquivos.
+
+Com Qt 6.4+ em `CMAKE_PREFIX_PATH`, o build do projeto o inclui (`SNN_LAUNCHER=AUTO`, o padrão,
+o ignora sem Qt; `ON` exige Qt e `OFF` o omite). Também é possível compilá-lo sozinho; no Windows,
+o windeployqt copia o runtime do Qt para junto do executável:
+
+```powershell
+cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<Qt>/msvc2022_64
+cmake --build build/launcher
+ctest --test-dir build/launcher --output-on-failure
+```
+
+Os testes importam apenas arquivos sintéticos e controlam a janela real em modo offscreen.
+
 ## Escopo
 
 O primeiro perfil executável é o cartucho comum sem CPU adicional. O importador

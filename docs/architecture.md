@@ -8,6 +8,7 @@ ps3-native, xone-native and megadrive-native. They are not seven machine process
 | Boundary | Implementation |
 | --- | --- |
 | Launcher/import/preparation | `scripts/snes.py`: inspect, import, prepare and supervise the actual native executable |
+| Desktop launcher (optional) | `launcher/`: Qt 6 front end; `launcher/probe.py` reuses `scripts/content.py`, Prepare/Play run `scripts/snes.py`; no hardware or AOT code linked |
 | Catalog | `scripts/content.py`: immutable source and payload SHA-256, copier header, revision, region, mapping, chip and save size |
 | Offline AOT / native execution | `scripts/codegen.py`, `scripts/adapt.py`, CMake: address-bound operations with all four M/X widths; native SPC700 IPL/RAM operations |
 | Integrated hardware | Pinned ares SFC CPU, SMP, S-DSP, PPU, memory, buses, scheduler, DMA/HDMA, interrupt and controller devices |

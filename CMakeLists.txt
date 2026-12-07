@@ -55,5 +55,12 @@ if(SNN_PREPARED)
   endif()
 endif()
 enable_testing()
+# Desktop launcher (Qt 6): a front end over scripts/snes.py that links no hardware
+# or AOT code. AUTO builds it when Qt is found, so headless builds need no GUI stack.
+set(SNN_LAUNCHER AUTO CACHE STRING "Desktop launcher: AUTO (when Qt 6.4+ is found), ON (require Qt) or OFF")
+set_property(CACHE SNN_LAUNCHER PROPERTY STRINGS AUTO ON OFF)
+if(NOT SNN_LAUNCHER STREQUAL "OFF")
+  add_subdirectory(launcher)
+endif()
 add_test(NAME content-and-aot-contracts COMMAND "${Python3_EXECUTABLE}"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts.py")

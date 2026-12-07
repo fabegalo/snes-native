@@ -93,6 +93,33 @@ Diagnostics retain the last frame (PPM), the first ten seconds of 48 kHz stereo 
 (WAV), and actual retirement/output counters (JSON). Discovery is bounded to
 1 GiB / 200 files per ROM/IPL combination. Do not publish these proprietary inputs.
 
+### Desktop launcher
+
+**snes-native** is an optional Qt 6 desktop front end over `scripts/snes.py`: a sidebar
+with Home, Library, Firmware, Settings and About, in English or Brazilian Portuguese.
+It links no hardware or AOT code and does not imitate a console menu.
+
+- **Library** references your `.sfc` / `.smc` cartridges in place; originals are only
+  read. `scripts/content.py` identifies each file, so mapping, enhancement chip and
+  region come from the same importer the CLI uses. A PNG/JPEG/WebP with the same
+  basename, beside the file or in a `covers/` folder, replaces the generated cartridge art.
+- **Firmware** selects the 64-byte SPC700 IPL passed to the CLI with `--ipl`.
+- **Prepare / Play** run `snes.py prepare|play`, showing the CLI's stages and output.
+  An AOT_MISS stop is reported as such. Play needs Windows x64.
+- The library and settings live in `.local/launcher/`. Removing an entry never deletes files.
+
+With Qt 6.4+ on `CMAKE_PREFIX_PATH`, the project build includes it (`SNN_LAUNCHER=AUTO`,
+the default, skips it without Qt; `ON` requires Qt, `OFF` omits it). It can also be
+built alone; on Windows, windeployqt copies the Qt runtime next to the executable:
+
+```powershell
+cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<Qt>/msvc2022_64
+cmake --build build/launcher
+ctest --test-dir build/launcher --output-on-failure
+```
+
+The tests import synthetic files only and drive the real window offscreen.
+
 ## Scope
 
 The first execution profile is a standard cartridge with no enhancement CPU.
