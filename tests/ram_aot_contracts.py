@@ -87,6 +87,31 @@ class WritableCodeContracts(unittest.TestCase):
         for n, byte in enumerate(bytes.fromhex('cd006f')):
             self.assertIn((0x540+n, byte), transferred)
 
+    def test_uploaded_spc_loader_receives_later_handshakes_offline(self):
+        # The IPL receives a small driver loader; that loader, not the IPL, then
+        # places two-byte handshakes at a destination taken from the ports.
+        loader = bytes.fromhex('203ef4d0fcbaf5da008d003ef4d0fce4f5d700fce4f6d700fc2ff0')
+        cpu = bytes.fromhex('c220e210a900028d4221a9cc018d4021a200'
+                            'bf008100a88c41218e4021e8e0' + f'{len(loader):02x}' + 'd0f0'
+                            'e88a8d4021'
+                            'a900038d4121a2018e4021'
+                            'a9aabb8d4121a2028e4021'
+                            'a9ccdd8d4121a2038e402180fe')
+        rom = bytearray(32768)
+        rom[:len(cpu)] = cpu
+        rom[0x100:0x100+len(loader)] = loader
+        info = {'profile': 'cartridge', 'mapping': 'LoROM'}
+        _, spc, report = discover(info, bytes(rom), {})
+        prepared = {(base+n, byte) for base, block in spc for n, byte in enumerate(block)}
+        for n, byte in enumerate(bytes.fromhex('aabbccdd')):
+            self.assertIn((0x300+n, byte), prepared)
+        self.assertEqual(report['spc_loader_analysis']['entries'], 1)
+        # Without the uploaded loader nothing determines where those bytes go.
+        rom[0x100:0x100+len(loader)] = bytes(len(loader))
+        _, spc, _ = discover(info, bytes(rom), {})
+        prepared = {(base+n, byte) for base, block in spc for n, byte in enumerate(block)}
+        self.assertNotIn((0x300, 0xaa), prepared)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -108,6 +108,34 @@ writes, decompression and indirect code sources still require further analysis.
 The old capture path remains available for diagnosis; it is not used by these
 cold-preparation acceptance checks.
 
+## 2026-12-07: audio-driver loader co-analysis
+
+Donkey Kong Country 2 (USA) (En,Fr), revision 1, SHA-256
+`b79c2bb86f6fc76e1fc61c62fc16d51c664c381e58bc2933be643bbc4d8b610c`, first stopped
+cold with `AOT_MISS cpu=spc pc=0x672` at frame 58. Its CPU code uploads a 136-byte
+SPC700 loader to `$04D8` through the IPL. That loader then receives two bytes per
+handshake at an address taken from the ports, and patches the address into its own
+operands. The second CPU transfer is constant: `$EE:0088`, destination `$0560`,
+`$067F` words. The IPL-only port model could not place those bytes.
+
+The loader co-analysis in `scripts/ram_aot.py` (see the architecture) found one
+loader entry and 14 handshake sequences, and prepared 3,629 additional guarded SPC700
+variants. These cover every byte of `$0560–$125D` in the earlier diagnostic image;
+the image was not an input to the new preparation. No runtime code, title rule or
+interpreter was added.
+
+| Cold preparation and native execution | Result |
+| --- | --- |
+| Donkey Kong Country 2, 600 frames | 10,342,391 native 65C816 and 2,958,744 SPC700 operations; 479,147 stereo sample frames, 343,298 nonzero; no miss or capture |
+| Same prepared machine, 3,600 frames with recorded Start/B/Right input | 40,237,112 native 65C816 and 17,488,324 SPC700 operations; 2,875,201 stereo sample frames, 2,520,967 nonzero; 1,274 pressed polls; no miss or capture. The last frame shows the original first-level title card |
+| Super Mario World, Donkey Kong Country Rev 2, owned WRAM fixture | Unchanged counters from the earlier cold results; no miss or capture |
+
+The ten static-analysis, five content/AOT and six adapter/media Python contracts and
+seven CTest entries pass. The new contract shows that an IPL-uploaded loader places
+later handshake data, and that nothing is placed once the loader is absent.
+Gameplay beyond the title card, audible host playback and level completion were
+not observed.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

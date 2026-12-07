@@ -55,7 +55,7 @@ python scripts/snes.py play "content/roms/snes/your-game.sfc"
 `prepare` performs the offline C++ generation and native compilation. It also
 analyzes the original inputs for constant RAM writes, bounded code-generation
 loops, constant ROM-to-RAM block moves, SM83 literal writes, SPC700 upload
-streams and audio-port transfer routines. These variants are compiled before the first session;
+streams, audio-port transfer routines and the transfers an uploaded audio-driver loader receives. These variants are compiled before the first session;
 they do not require earlier gameplay captures. `play` reuses a matching cache.
 The running machine never invokes a compiler. `preparation.json` records the
 analysis and explicitly marks whole-game completeness as unproven. An unknown

@@ -42,7 +42,9 @@ def rom_byte(info, sources, bank, address):
     return data[offset] if offset < len(data) else None
 
 
-def constant_writes(info, sources, spc_writes=None):
+def constant_writes(info, sources, spc_writes=None, transfers=None):
+    """transfers, when given, receives IPL jump entries with the bytes that path
+    uploaded, and the port snapshots each later handshake offers to that code."""
     writes = set()
     copies = []
     analysis_steps = 0
@@ -60,6 +62,7 @@ def constant_writes(info, sources, spc_writes=None):
                 carry, decimal, zero, negative = None, False, None, None
                 cells, ports = {}, [None]*4
                 cursor, pending = None, False
+                snapshots, image, last0 = [], {}, None
                 calls, saved_flags = [], []
                 window = start
                 visited = set()
@@ -70,7 +73,7 @@ def constant_writes(info, sources, spc_writes=None):
                         return None, None
                     return value & width_mask == 0, bool(value & (1 << (size*8-1)))
                 def emit(bank, target, value, mask, width, linear=False):
-                    nonlocal cursor, pending
+                    nonlocal cursor, pending, last0
                     io = bank < 0x40 or 0x80 <= bank < 0xc0
                     if io and 0x2140 <= target < 0x2144 and spc_writes is not None:
                         for n in range(width):
@@ -80,13 +83,30 @@ def constant_writes(info, sources, spc_writes=None):
                         if target in (0x2142, 0x2143):
                             cursor = ports[2] | ports[3] << 8 if ports[2] is not None and ports[3] is not None else None
                             pending = True
-                        if target == 0x2140 and cursor is not None:
-                            if ports[0] == 0xcc and pending:
-                                pending = False  # IPL command starts the stream; it is not a payload byte.
-                            elif ports[1] is not None:
-                                spc_writes.add((cursor, ports[1])); cursor = (cursor+1) & 65535; pending = False
-                                if len(spc_writes) > 262144:
-                                    raise ValueError('static SPC transfer variant budget exceeded')
+                        if target == 0x2140:
+                            # IPL jump: port1 zero with a known port-0 counter step of two or more.
+                            # Uploaders that rewrite the address per byte make pending alone ambiguous.
+                            jump = (cursor is not None and ports[1] == 0 and None not in ports[2:]
+                                    and None not in (last0, ports[0]) and (ports[0]-last0) & 255 >= 2)
+                            if jump:
+                                if transfers is not None and image:
+                                    transfers['entries'].add((ports[2] | ports[3] << 8, tuple(sorted(image.items()))))
+                                cursor, pending = None, False
+                                snapshots.clear()
+                            elif cursor is not None:
+                                if ports[0] == 0xcc and pending:
+                                    pending = False  # IPL command starts the stream; it is not a payload byte.
+                                    image.clear()
+                                    ports[0] = None  # The first payload counter is zero, not a step from $CC.
+                                elif ports[1] is not None:
+                                    spc_writes.add((cursor, ports[1])); image[cursor] = ports[1]
+                                    cursor = (cursor+1) & 65535; pending = False
+                                    if len(spc_writes) > 262144:
+                                        raise ValueError('static SPC transfer variant budget exceeded')
+                                snapshots.clear()
+                            elif len(snapshots) < 65536:
+                                snapshots.append(tuple(ports))  # A handshake offered to already uploaded code.
+                            last0 = ports[0]
                     for n in range(width):
                         if (mask >> (8*n)) & 255 == 255:
                             offset = ram_offset(bank + ((target+n) >> 16) if linear else bank, (target+n) & 65535)
@@ -98,7 +118,7 @@ def constant_writes(info, sources, spc_writes=None):
                     analysis_steps += 1
                     if analysis_steps > 20_000_000:
                         raise ValueError('static writable-code analysis step budget exceeded')
-                    if p >= len(data) or p-window > 192 or (step >= 4096 and cursor is None):
+                    if p >= len(data) or p-window > 192 or (step >= 4096 and cursor is None and not snapshots):
                         break
                     snapshot = p, window, m8, x8, tuple(values), tuple(masks), direct, carry, decimal, zero, negative, tuple(sorted(cells.items())), tuple(ports), cursor, pending, tuple(calls), tuple(saved_flags)
                     if snapshot in visited:
@@ -169,6 +189,22 @@ def constant_writes(info, sources, spc_writes=None):
                                 cells[relative+n] = (value >> (8*n)) & 255 if (mask >> (8*n)) & 255 == 255 else None
                         if size != 1 or direct is not None:
                             emit(target >> 16 if size == 3 else 0, target & 65535, value, mask, width, size == 3)
+                    elif op in (0xe6, 0xc6):  # INC/DEC dp updates a tracked cell
+                        if p >= len(data):
+                            break
+                        d = data[p]; p += 1
+                        size = 1 if m8 else 2
+                        mask = (1 << (8*size))-1
+                        current = [cells.get(d+n) for n in range(size)]
+                        if None in current:
+                            for n in range(size):
+                                cells[d+n] = None
+                            zero, negative = None, None
+                        else:
+                            value = (int.from_bytes(bytes(current), 'little')+(1 if op == 0xe6 else -1)) & mask
+                            for n in range(size):
+                                cells[d+n] = (value >> (8*n)) & 255
+                            zero, negative = flags(value, mask, size)
                     elif op == 0x5b:  # TCD, a full 16-bit accumulator transfer
                         updated = values[0] if masks[0] == 65535 else None
                         if updated != direct:
@@ -267,7 +303,7 @@ def constant_writes(info, sources, spc_writes=None):
                         else:
                             break
                         body = data[at:at+192]
-                        if len(calls) >= 4 or not all(port in body for port in (b'\x40\x21', b'\x41\x21', b'\x42\x21')):
+                        if len(calls) >= 4 or b'\x40\x21' not in body or not (b'\x41\x21' in body or b'\x42\x21' in body):
                             break
                         calls.append((p, window)); p, window = at, at
                     elif op == 0x60 and calls:
@@ -313,6 +349,8 @@ def constant_writes(info, sources, spc_writes=None):
                     else:
                         # Unknown instructions end this path; never assume a register survived.
                         break
+                if transfers is not None and len(snapshots) >= 2 and len(transfers['sequences']) < 4096:
+                    transfers['sequences'].add(tuple(snapshots))
     return writes, copies
 
 
@@ -358,11 +396,209 @@ def upload_blocks(data):
     return results
 
 
+SPC_BRANCHES = {0x2f: None, 0xd0: ('z', False), 0xf0: ('z', True), 0x10: ('n', False),
+                0x30: ('n', True), 0x90: ('c', False), 0xb0: ('c', True)}
+
+
+def spc_loader_writes(entries, sequences, step_budget=8_000_000):
+    """Offline co-analysis of statically uploaded SPC700 code with CPU handshakes.
+
+    Each entry is IPL-uploaded code whose bytes the same CPU path supplied. It runs
+    symbolically until its first port-0 wait, then once per recorded snapshot
+    sequence; every wait (a $F4 read branching to itself) consumes one snapshot,
+    the analysis counterpart of the CPU acknowledgement summary. Known stores made
+    after the first handshake become guarded candidates. Unknown values, opcodes or
+    control flow end a run. This never runs in, or alters, the native machine.
+    """
+    found, total = set(), [0]
+
+    def run(state, sequence):
+        pc, a, x, y, sp, flag, ram, k = state
+        flag = dict(flag)
+        budget = 65536 + 64*len(sequence or ())
+        def rd(address):
+            address &= 65535
+            if 0xf4 <= address <= 0xf7:
+                return sequence[k][address-0xf4] if sequence and 0 <= k < len(sequence) else None
+            return None if 0xf0 <= address <= 0xff else ram.get(address)
+        def wr(address, value):
+            address &= 65535
+            if 0xf0 <= address <= 0xff:
+                return
+            ram[address] = value
+            if value is not None and sequence is not None and k >= 0:
+                found.add((address, value))
+                if len(found) > 262144:
+                    raise ValueError('static SPC loader variant budget exceeded')
+        def dp(d):
+            return None if flag['p'] is None else (0x100 if flag['p'] else 0) | d
+        def nz(value):
+            flag['z'], flag['n'] = (None, None) if value is None else (value == 0, bool(value & 0x80))
+            return value
+        def word(lo, hi):
+            return None if lo is None or hi is None else lo | hi << 8
+        for _ in range(budget):
+            total[0] += 1
+            if total[0] > step_budget:
+                return None
+            code = [ram.get((pc+n) & 65535) for n in range(4)]
+            op = code[0]
+            if op is None:
+                return None
+            # A port-0 wait: read $F4 and branch back to the read until the CPU writes.
+            reads, at = None, None
+            if op in (0x3e, 0x7e, 0x64, 0xe4, 0xf8, 0xeb) and code[1] is not None and dp(code[1]) == 0xf4:
+                reads, at = op, 2
+            elif op == 0x78 and code[2] is not None and dp(code[2]) == 0xf4:
+                reads, at = op, 3
+            if reads is not None:
+                branch = ram.get((pc+at) & 65535)
+                rel = ram.get((pc+at+1) & 65535)
+                if branch in SPC_BRANCHES and branch != 0x2f and rel is not None and (pc+at+2+rel-(rel & 128)*2) & 65535 == pc:
+                    if sequence is None:
+                        return pc, a, x, y, sp, flag, ram, k
+                    k += 1
+                    if k >= len(sequence):
+                        return None
+                    name, taken = SPC_BRANCHES[branch]
+                    flag.update(z=None, n=None, c=None)
+                    flag[name] = not taken
+                    if reads in (0xe4, 0xf8, 0xeb):
+                        value = sequence[k][0]
+                        if reads == 0xe4: a = value
+                        elif reads == 0xf8: x = value
+                        else: y = value
+                    pc = (pc+at+2) & 65535
+                    continue
+            b1, b2 = code[1], code[2]
+            abs16 = word(b1, b2)
+            if op in (0x00, 0x20, 0x40, 0x60, 0x80):
+                if op == 0x20: flag['p'] = False
+                elif op == 0x40: flag['p'] = True
+                elif op == 0x60: flag['c'] = False
+                elif op == 0x80: flag['c'] = True
+                pc += 1
+            elif op in (0xe8, 0xcd, 0x8d):  # MOV reg,#imm
+                if op == 0xe8: a = nz(b1)
+                elif op == 0xcd: x = nz(b1)
+                else: y = nz(b1)
+                pc += 2
+            elif op in (0x5d, 0x7d, 0xfd, 0xdd, 0xbd, 0x9d):  # register transfers
+                if op == 0x5d: x = nz(a)
+                elif op == 0x7d: a = nz(x)
+                elif op == 0xfd: y = nz(a)
+                elif op == 0xdd: a = nz(y)
+                elif op == 0xbd: sp = x
+                else: x = nz(sp)
+                pc += 1
+            elif op in (0xbc, 0x9c, 0x3d, 0x1d, 0xfc, 0xdc):  # INC/DEC register
+                step = 1 if op in (0xbc, 0x3d, 0xfc) else -1
+                if op in (0xbc, 0x9c): a = nz(None if a is None else (a+step) & 255)
+                elif op in (0x3d, 0x1d): x = nz(None if x is None else (x+step) & 255)
+                else: y = nz(None if y is None else (y+step) & 255)
+                pc += 1
+            elif op in (0xc4, 0xd8, 0xcb, 0xe4, 0xf8, 0xeb, 0x8f, 0xab, 0x8b, 0xba, 0xda, 0x3a, 0x1a, 0xd7, 0xf7):
+                address = dp(b2 if op == 0x8f else b1) if (b2 if op == 0x8f else b1) is not None else None
+                if address is None:
+                    return None
+                if op == 0xc4: wr(address, a)
+                elif op == 0xd8: wr(address, x)
+                elif op == 0xcb: wr(address, y)
+                elif op == 0xe4: a = nz(rd(address))
+                elif op == 0xf8: x = nz(rd(address))
+                elif op == 0xeb: y = nz(rd(address))
+                elif op == 0x8f: wr(address, b1)
+                elif op in (0xab, 0x8b):
+                    value = rd(address)
+                    wr(address, nz(None if value is None else (value+(1 if op == 0xab else -1)) & 255))
+                elif op == 0xba:
+                    a, y = rd(address), rd(address+1)
+                    value = word(a, y); flag['z'] = None if value is None else value == 0
+                    flag['n'] = None if y is None else bool(y & 0x80)
+                elif op == 0xda:
+                    wr(address, a); wr(address+1, y)
+                elif op in (0x3a, 0x1a):
+                    value = word(rd(address), rd(address+1))
+                    value = None if value is None else (value+(1 if op == 0x3a else -1)) & 65535
+                    wr(address, None if value is None else value & 255)
+                    wr(address+1, None if value is None else value >> 8)
+                    flag['z'] = None if value is None else value == 0
+                    flag['n'] = None if value is None else bool(value & 0x8000)
+                else:  # (dp)+Y indirect store/load
+                    pointer = word(rd(address), rd(address+1))
+                    if pointer is None or y is None:
+                        return None
+                    if op == 0xd7: wr(pointer+y, a)
+                    else: a = nz(rd(pointer+y))
+                pc += 3 if op == 0x8f else 2
+            elif op in (0xc5, 0xc9, 0xcc, 0xe5, 0xe9, 0xec, 0xd5, 0xd6, 0xf5, 0xf6, 0xac, 0x8c):
+                if abs16 is None:
+                    return None
+                index = x if op in (0xd5, 0xf5) else y if op in (0xd6, 0xf6) else 0
+                if index is None:
+                    return None
+                address = abs16+index
+                if op in (0xc5, 0xd5, 0xd6): wr(address, a)
+                elif op == 0xc9: wr(address, x)
+                elif op == 0xcc: wr(address, y)
+                elif op in (0xe5, 0xf5, 0xf6): a = nz(rd(address))
+                elif op == 0xe9: x = nz(rd(address))
+                elif op == 0xec: y = nz(rd(address))
+                else:
+                    value = rd(address)
+                    wr(address, nz(None if value is None else (value+(1 if op == 0xac else -1)) & 255))
+                pc += 3
+            elif op in (0x68, 0xc8, 0xad, 0x64, 0x3e, 0x7e):  # CMP
+                register = a if op in (0x68, 0x64) else x if op in (0xc8, 0x3e) else y
+                operand = b1 if op in (0x68, 0xc8, 0xad) else (rd(dp(b1)) if b1 is not None and dp(b1) is not None else None)
+                if register is None or operand is None:
+                    flag.update(z=None, n=None, c=None)
+                else:
+                    nz((register-operand) & 255); flag['c'] = register >= operand
+                pc += 2
+            elif op in SPC_BRANCHES:
+                if b1 is None:
+                    return None
+                condition = SPC_BRANCHES[op]
+                taken = True if condition is None else flag[condition[0]]
+                if taken is None:
+                    return None
+                if condition is not None and taken != condition[1]:
+                    pc += 2
+                else:
+                    pc = (pc+2+b1-(b1 & 128)*2) & 65535
+            elif op == 0x5f:
+                if abs16 is None:
+                    return None
+                pc = abs16
+            elif op == 0x1f:  # JMP [!abs+X]
+                target = None if abs16 is None or x is None else word(rd(abs16+x), rd(abs16+x+1))
+                if target is None:
+                    return None
+                pc = target
+            else:
+                return None  # Unsupported instruction: never guess its effect.
+            pc &= 65535
+        return None
+
+    for entry, image in sorted(entries):
+        paused = run((entry, None, None, None, None, dict(p=None, z=None, n=None, c=None), dict(image), -1), None)
+        if paused is None:
+            continue
+        for sequence in sorted(sequences, key=repr):
+            pc, a, x, y, sp, flag, ram, k = paused
+            run((pc, a, x, y, sp, flag, dict(ram), k), sequence)
+            if total[0] > step_budget:
+                return found, False
+    return found, total[0] <= step_budget
+
+
 def discover(info, rom, media):
     sources = {'rom': rom, **{role: data for role, (_, data) in media.items()
                              if role in ('slot-a', 'slot-b', 'bs-memory', 'bs-flash')}}
-    spc_literals = set()
-    writes, copies = constant_writes(info, sources, spc_literals)
+    spc_literals, transfers = set(), dict(entries=set(), sequences=set())
+    writes, copies = constant_writes(info, sources, spc_literals, transfers)
+    loader, loader_complete = spc_loader_writes(transfers['entries'], transfers['sequences'])
     # Pack adjacent known bytes without inventing values for holes or merging variants.
     runs = []
     for offset, byte in sorted(writes):
@@ -384,7 +620,7 @@ def discover(info, rom, media):
                     spc[-1] = spc[-1][0], spc[-1][1]+block
                 else:
                     spc.append((base, block))
-    for offset, byte in sorted(spc_literals):
+    for offset, byte in sorted(spc_literals | loader):
         if spc and spc[-1][0]+len(spc[-1][1]) == offset:
             spc[-1] = spc[-1][0], spc[-1][1]+bytes([byte])
         else:
@@ -394,6 +630,8 @@ def discover(info, rom, media):
     report = dict(method='static-input-analysis', complete=False, constant_write_variants=len(writes),
                   block_copies=copies, spc_uploads=streams,
                   spc_port_write_variants=len(spc_literals),
+                  spc_loader_analysis=dict(entries=len(transfers['entries']), handshake_sequences=len(transfers['sequences']),
+                                           variants=len(loader - spc_literals), within_budget=loader_complete),
                   limitation='Unknown computed writes, decompression and indirect code sources are not proven complete.')
     return cpu, spc, report
 

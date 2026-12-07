@@ -55,7 +55,7 @@ python scripts/snes.py play "content/roms/snes/seu-jogo.sfc"
 `prepare` gera C++ e compila a máquina antes da sessão. Também analisa os arquivos
 originais para antecipar escritas constantes na RAM, laços de geração de código,
 cópias constantes de ROM para RAM, escritas literais do SM83, blocos e rotinas de
-transferência ao SPC700. Essas variantes são compiladas antes da primeira execução, sem depender
+transferência ao SPC700, além do que um loader do driver de áudio já enviado recebe depois. Essas variantes são compiladas antes da primeira execução, sem depender
 de capturas obtidas ao jogar. `play` reutiliza um cache válido.
 Durante a execução, a máquina não chama compilador. `preparation.json` registra
 a análise e informa que a cobertura integral do jogo ainda não está comprovada.

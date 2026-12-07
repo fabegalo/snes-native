@@ -60,6 +60,13 @@ known direct-page pointer/length cells, indexed and indirect ROM reads, small
 uploader call chains, and constant data/destination writes to the SNES audio ports.
 I/O acknowledgement loops have an analysis-only fall-through summary; no hardware
 acknowledgement, upload or state is fabricated in the native machine. It also
+co-analyzes audio-driver loaders: when a constant CPU path ends an IPL upload with
+a jump, the bytes that path uploaded run offline in a symbolic SPC700 subset until
+their first port-0 wait. Each port-0 handshake from a constant CPU path that is not
+in IPL mode is a snapshot, and each loader wait (a `$F4` read branching to itself)
+consumes one, mirroring the CPU acknowledgement summary. Known stores after the first
+handshake become guarded candidates; unknown values, opcodes or control flow end
+the run, within explicit step budgets. It also
 recognizes bounded, terminated SPC700 upload streams and literal SM83 WRAM/HRAM
 writes. Sparse native bindings retain the physical destination and expected byte;
 holes in an upload are never filled with invented instructions. All propagation
