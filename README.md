@@ -1,0 +1,109 @@
+# snes-native
+
+**Original Super Nintendo software, offline native execution.**
+
+[English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Architecture](docs/architecture.md) · [Evidence](docs/evidence.md) · [Licenses](THIRD_PARTY_NOTICES.md)
+
+Experimental C++20/CMake research for the Super Nintendo / Super Famicom family.
+The management launcher identifies a cartridge, prepares address-bound 65C816 and
+SPC700 operations offline, compiles a native machine and boots the cartridge's
+RESET vector. One pinned ares hardware state supplies the buses, clocks, DMA/HDMA,
+NMI/IRQ, PPU1/PPU2, WRAM/VRAM/OAM/CGRAM/SRAM and S-DSP. No console dashboard is invented.
+
+**This is not a general compatibility or physical-hardware fidelity claim.**
+See the dated evidence for actual execution results. Imported, compiled, rendered
+and playable are separate states. No commercial game is certified playable.
+No game, firmware, saved RAM or translation of proprietary software is distributed.
+
+![Gothicvania running from its original homebrew cartridge through native operations](docs/gothicvania-native.png)
+
+Actual Windows x64 native-session output: original Gothicvania v1.0.0, entered through
+recorded SNES controller events. Homebrew by Tom D; CC0 art adapted from ansimuz.
+This capture demonstrates the reached scene, not full-game or hardware certification.
+
+## Build and use
+
+Requirements: Git, Python 3.10+, CMake 3.24+, Ninja and Clang with C++20 support.
+Windows x64 also requires the installed MSVC headers/libraries and Windows SDK.
+Run from an x64 C++ developer shell with `clang-cl`, CMake and Ninja on PATH.
+The project does not install a toolchain automatically.
+
+```powershell
+git clone --recurse-submodules https://github.com/fabegalo/snes-native.git
+cd snes-native
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+cmake --build build --parallel 3
+ctest --test-dir build --output-on-failure
+python scripts/snes.py import "content/roms/snes/your-game.sfc"
+python scripts/snes.py prepare "content/roms/snes/your-game.sfc"
+python scripts/snes.py play "content/roms/snes/your-game.sfc"
+```
+
+`prepare` performs the offline C++ generation and native compilation. `play`
+finishes preparation before starting the machine, reusing a matching cache.
+The running machine never invokes a compiler. An **AOT_MISS exits with code 3**;
+run preparation again to incorporate the stopped RAM image, then start a new
+session. This does not guarantee coverage of future writable-code variants.
+There is no instruction-interpreter or JIT fallback for the main CPU or SPC700.
+
+Place your own authorized files here (create the directories after cloning):
+
+| Content | Local path |
+| --- | --- |
+| Raw SNES cartridges (`.sfc` / `.smc`) | `content/roms/snes/` |
+| SPC700 IPL, exactly 64 bytes | `content/firmware/spc700/ipl.rom` |
+| Original BS-X cartridge, future profile | `content/firmware/satellaview/original/` |
+| Modified BS-X dumps, kept separate | `content/firmware/satellaview/modified/` |
+| Future SGB-compatible Game Boy cartridges | `content/roms/super-game-boy/` |
+| Future SGB1/SGB2 cartridge and boot firmware | `content/firmware/super-game-boy/` |
+
+Ordinary SNES consoles have no separate system boot BIOS. The audio processor's
+IPL is required. `--ipl path/to/ipl.rom` overrides its default location. Archives
+and interleaved dumps are not accepted. A 512-byte copier header is recognized;
+the original file remains unchanged. Header metadata does not establish authenticity.
+Game Boy Color-only software is incompatible with original SGB1/SGB2 hardware.
+Folders for future profiles do not imply that those profiles can run.
+
+For a bounded headless session:
+
+```powershell
+python scripts/snes.py play "content/roms/snes/your-game.sfc" --headless --frames 600
+```
+
+Keyboard: arrows = D-pad; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
+Enter = Start; F1 = hardware Reset; Escape/window close = exit. The Windows adapter
+also maps XInput controller 1. Physical controller behavior requires separate testing.
+`--input-script recording.txt` accepts `first-frame end-frame Button` intervals
+(end exclusive), entering through the same controller hardware.
+
+Imports, generated sources, compiled machines, discovery images, state and diagnostics
+stay in ignored `.local/`. Cartridge saves use `.local/state/<ROM SHA-256>/save.ram`,
+outside disposable AOT caches, with length validation and atomic replacement.
+The launcher prevents simultaneous sessions from sharing a save directory. A forced
+termination can leave `session.lock`; remove it only after verifying the session ended.
+Diagnostics retain the last frame (PPM), the first ten seconds of 48 kHz stereo PCM
+(WAV), and actual retirement/output counters (JSON). Discovery is bounded to
+1 GiB / 200 files per ROM/IPL combination. Do not publish these proprietary inputs.
+
+## Scope
+
+The first execution profile is a standard cartridge with no enhancement CPU.
+The importer recognizes LoROM, HiROM and ExHiROM headers and identifies common chips;
+unsupported or ambiguous hardware is rejected at preparation. Standard wiring is
+shared by CPU fetches, data accesses and DMA through the same bus.
+
+Windows x64 is the initial host. Linux x64 and macOS Apple Silicon remain targets;
+their interactive adapters and runtime behavior are unqualified. Original software
+PPU is selected. Native/Enhanced rendering is not implemented and must preserve the
+same state, effects and timing when added.
+
+Super FX, SA-1, DSP-1/2/3/4, CX4, S-DD1, SPC7110, other documented boards,
+Super Game Boy 1/2, Satellaview/BS-X, Sufami Turbo, SNES Jr./SFC Jr. and peripheral
+variants require independent implementation and evidence. Upstream device code or
+a shared CPU does not establish support. The original BS-X city/menu is cartridge
+software; future BS-X execution must run it, rather than fabricate a system BIOS UI.
+
+See [architecture and source comparison](docs/architecture.md),
+[dependency pin](deps.lock.json), [maintenance policy](AGENTS.md) and
+[third-party notices](THIRD_PARTY_NOTICES.md). Own code is BSD-3-Clause.
+No affiliation with Nintendo or the reference projects.

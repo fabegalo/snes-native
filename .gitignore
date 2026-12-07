@@ -1,0 +1,6 @@
+/build/
+/.local/
+/content/
+__pycache__/
+*.pyc
+/.vs/

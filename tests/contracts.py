@@ -1,0 +1,105 @@
+"""Small negative controls for content parsing, wiring and offline codegen."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from content import inspect, boards, sha
+from codegen import generate
+
+
+def cartridge(mapping='LoROM', kind=2):
+    offset, size, mode = {'LoROM': (0x7fc0, 32768, 0x20), 'HiROM': (0xffc0, 65536, 0x21),
+                          'ExHiROM': (0x40ffc0, 8 * 1024 * 1024, 0x25)}[mapping]
+    b = bytearray(size)
+    b[offset:offset + 21] = b'SNN CONTRACT FIXTURE'.ljust(21)
+    b[offset + 0x15] = mode
+    b[offset + 0x16] = kind
+    b[offset + 0x18] = 1
+    b[offset + 0x19] = 1
+    b[offset + 0x1c:offset + 0x20] = bytes([0xcb, 0xed, 0x34, 0x12])
+    b[offset + 0x3c:offset + 0x3e] = bytes([0, 0x80])
+    return b
+
+
+class Contracts(unittest.TestCase):
+    def test_read_only_identity_and_copier_header(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'Unicode ç cart.smc'
+            original = b'\0' * 512 + cartridge()
+            p.write_bytes(original)
+            meta, rom = inspect(p)
+            self.assertEqual(p.read_bytes(), original)
+            self.assertEqual(meta['copier_header_bytes'], 512)
+            self.assertEqual(meta['sha256'], sha(rom))
+            self.assertEqual(meta['header_checksum'], 0x1234)
+            self.assertEqual(meta['reset_vector'], 0x8000)
+            self.assertEqual(meta['sram_bytes'], 2048)
+
+    def test_supported_mappings_and_unsupported_chips(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'cart.sfc'
+            for mapping in ('LoROM', 'HiROM', 'ExHiROM'):
+                p.write_bytes(cartridge(mapping))
+                self.assertEqual(inspect(p)[0]['mapping'], mapping)
+            p.write_bytes(cartridge(kind=0x15))
+            meta, _ = inspect(p)
+            self.assertEqual(meta['coprocessor'], 'Super FX')
+            self.assertFalse(meta['executable_profile'])
+            p.write_bytes(b'\0' * 32768)
+            with self.assertRaises(ValueError):
+                inspect(p)
+            p.write_bytes(b'archive')
+            with self.assertRaises(ValueError):
+                inspect(p)
+
+    def test_aot_is_bound_to_address_and_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'cart.sfc'
+            p.write_bytes(cartridge())
+            meta, rom = inspect(p)
+            out = Path(d) / 'out'
+            capture = Path(d) / 'captures'
+            capture.mkdir()
+            generate(meta, rom, bytes(64), capture, out)
+            code = (out / 'cpu-guest.cpp').read_text()
+            self.assertIn(meta['sha256'], code)
+            self.assertIn('nativeROMOffset(pc)', code)
+            self.assertIn('cpu.nativeFetch()!=e->byte', code)
+            self.assertNotIn('switch(', code)
+            self.assertNotIn('instruction();', code)
+            self.assertIn('snn::missing("cpu",pc)', code)
+            bad = capture / ('spc-' + '0' * 64 + '.bin')
+            bad.write_bytes(bytes(65536))
+            with self.assertRaisesRegex(ValueError, 'capture hash mismatch'):
+                generate(meta, rom, bytes(64), capture, out)
+
+    def test_standard_wiring(self):
+        self.assertIn('70-7d,f0-ff:0000-ffff', boards('LoROM', 2048, 524288))
+        self.assertIn('70-7d,f0-ff:0000-7fff', boards('LoROM', 2048, 4194304))
+        self.assertIn('6000-7fff mask=0xe000', boards('HiROM', 8192, 4194304))
+        self.assertIn('base=0x400000', boards('ExHiROM', 8192, 8388608))
+        self.assertIn('80-bf:8000-ffff mask=0xc00000', boards('ExHiROM', 8192, 8388608))
+
+    def test_region_and_distinct_hardware_do_not_inherit_support(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'cart.sfc'
+            b = cartridge(kind=1)
+            b[0x7fc0 + 0x19] = 11
+            p.write_bytes(b)
+            meta, _ = inspect(p)
+            self.assertEqual(meta['region'], 'NTSC-ROC')
+            self.assertFalse(meta['executable_profile'])
+            self.assertFalse(meta['battery_backed'])
+            b = cartridge()
+            b[:len(b'BANDAI SFC-ADX')] = b'BANDAI SFC-ADX'
+            p.write_bytes(b)
+            meta, _ = inspect(p)
+            self.assertEqual(meta['coprocessor'], 'Sufami Turbo')
+            self.assertFalse(meta['executable_profile'])
+
+
+if __name__ == '__main__':
+    unittest.main()

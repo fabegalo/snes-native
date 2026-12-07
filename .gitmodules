@@ -1,0 +1,3 @@
+[submodule "external/ares"]
+	url = https://github.com/ares-emulator/ares.git
+	path = external/ares

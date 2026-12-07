@@ -1,0 +1,138 @@
+"""Audited build-local overlays. The pinned submodule is never edited."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+ARES = ROOT / 'external/ares'
+
+
+def adapt(out):
+    lock = json.loads((ROOT / 'deps.lock.json').read_text())['ares']
+    revision = subprocess.check_output(['git', '-C', str(ARES), 'rev-parse', 'HEAD'], text=True).strip()
+    if revision != lock['revision']:
+        raise ValueError('ares revision mismatch')
+    dirty = subprocess.check_output(['git', '-C', str(ARES), 'status', '--porcelain', '--untracked-files=all'], text=True)
+    if dirty:
+        raise ValueError('ares contains unrecorded modifications')
+    out.mkdir(parents=True, exist_ok=True)
+    receipts = {}
+
+    def read(p):
+        return (ARES / p).read_text(encoding='utf-8')
+
+    def put(name, source, origin):
+        dest = out / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not dest.exists() or dest.read_text(encoding='utf-8') != source:
+            dest.write_text(source, encoding='utf-8', newline='\n')
+        receipts[name] = dict(input=origin, input_sha256=hashlib.sha256((ARES / origin).read_bytes()).hexdigest(),
+                              output_sha256=hashlib.sha256(source.encode()).hexdigest())
+
+    def includes(source, folder):
+        return re.sub(r'#include "([^\"]+)"', lambda m: '#include "' + (ARES / folder / m[1]).as_posix() + '"', source)
+
+    def replace_once(s, old, new):
+        if s.count(old) != 1:
+            raise ValueError('upstream adaptation anchor changed: ' + old[:80])
+        return s.replace(old, new)
+
+    cpu_defs, cpu_decls = [], []
+    table = read('ares/component/processor/wdc65816/instruction.hpp')
+    rows = re.findall(r'^\s*op([AMX])\(0x([0-9a-f]{2}),\s*(\w+)(.*?)\)\s*(?://.*)?$', table, re.M)
+    if len(rows) != 256 or len({r[1] for r in rows}) != 256:
+        raise ValueError('incomplete WDC65816 opcode table')
+    for mode in range(4):
+        for kind, op, name, args in rows:
+            width = (8 if mode & (2 if kind == 'M' else 1) else 16)
+            if kind != 'A':
+                name += str(width)
+            args = args.removeprefix(',').strip()
+            args = re.sub(r'([mx])\((\w+)\)', lambda m: '&WDC65816::algorithm' + m[2] + str(8 if mode & (2 if m[1] == 'm' else 1) else 16), args)
+            method = f'native_{op}_{mode}'
+            cpu_decls.append(f'  auto {method}() -> void;')
+            cpu_defs.append(f'auto WDC65816::{method}() -> void {{ instruction{name}({args}); }}')
+    origin = 'ares/component/processor/wdc65816/wdc65816.hpp'
+    put('component/processor/wdc65816/wdc65816.hpp', replace_once(read(origin), 'struct WDC65816 {',
+        'struct WDC65816 {\n  auto nativeFetch() -> n8;\n' + '\n'.join(cpu_decls)), origin)
+    origin = 'ares/component/processor/wdc65816/wdc65816.cpp'
+    intr = read('ares/component/processor/wdc65816/instruction.cpp').split('auto WDC65816::instruction()')[0]
+    source = replace_once(read(origin), '#include "instruction.cpp"', intr + '\nauto WDC65816::nativeFetch() -> n8 { return fetch(); }\n' + '\n'.join(cpu_defs) +
+                          '\nauto WDC65816::instruction() -> void { snn::missing("forbidden-65c816-interpreter", r.pc.d); }')
+    source = includes(source, 'ares/component/processor/wdc65816')
+    source = source.replace((ARES / 'ares/component/processor/wdc65816/wdc65816.hpp').as_posix(),
+                            (out / 'component/processor/wdc65816/wdc65816.hpp').as_posix())
+    put('wdc65816.cpp', '#include "aot.hpp"\n' + source, origin)
+
+    table = read('ares/component/processor/spc700/instruction.cpp')
+    rows = re.findall(r'^\s*op\(0x([0-9a-f]{2}),\s*(\w+)(.*?)\)\s*$', table, re.M)
+    if len(rows) != 256 or len({r[0] for r in rows}) != 256:
+        raise ValueError('incomplete SPC700 opcode table')
+    spc_decls, spc_defs = [], []
+    for op, name, args in rows:
+        args = args.removeprefix(',').strip()
+        args = re.sub(r'fp\((\w+)\)', r'&SPC700::algorithm\1', args)
+        spc_decls.append(f'  auto native_{op}() -> void;')
+        spc_defs.append(f'auto SPC700::native_{op}() -> void {{ instruction{name}({args}); }}')
+    origin = 'ares/component/processor/spc700/spc700.hpp'
+    put('component/processor/spc700/spc700.hpp', replace_once(read(origin), 'struct SPC700 {',
+        'struct SPC700 {\n  auto nativeFetch() -> n8;\n' + '\n'.join(spc_decls)), origin)
+    origin = 'ares/component/processor/spc700/spc700.cpp'
+    source = replace_once(read(origin), '#include "instruction.cpp"', 'auto SPC700::nativeFetch() -> n8 { return fetch(); }\n' + '\n'.join(spc_defs) +
+                          '\nauto SPC700::instruction() -> void { snn::missing("forbidden-spc700-interpreter", r.pc.w); }')
+    source = includes(source, 'ares/component/processor/spc700')
+    source = source.replace((ARES / 'ares/component/processor/spc700/spc700.hpp').as_posix(),
+                            (out / 'component/processor/spc700/spc700.hpp').as_posix())
+    put('spc700.cpp', '#include "aot.hpp"\n' + source, origin)
+
+    for part, old, new in [('cpu', 'return instruction();', 'return snn::step_cpu();'),
+                            ('smp', '  instruction();', '  snn::step_spc();')]:
+        origin = f'ares/sfc/{part}/{part}.cpp'
+        source = replace_once(read(origin), old, new)
+        if part == 'smp':
+            source = replace_once(source, '#include "memory.cpp"', '#include "memory.cpp"\nauto SMP::nativePeek(n16 a) -> n8 { return readRAM(a); }')
+        put(part + '.cpp', '#include "aot.hpp"\n' + includes(source, f'ares/sfc/{part}'), origin)
+    origin = 'ares/sfc/smp/smp.hpp'
+    put('sfc/smp/smp.hpp', replace_once(read(origin), 'struct SMP : SPC700, Thread {',
+        'struct SMP : SPC700, Thread {\n  bool nativeIPL() const { return io.iplromEnable; }\n'
+        '  auto nativePeek(n16 address) -> n8;'), origin)
+    origin = 'ares/sfc/memory/memory.hpp'
+    put('sfc/memory/memory.hpp', includes(replace_once(read(origin), 'struct Bus {',
+        'struct Bus {\n  bool nativeROM[256] = {};\n'
+        '  int nativeROMOffset(n24 a) const { return nativeROM[lookup[a]] ? int(target[a]) : -1; }'), 'ares/sfc/memory'), origin)
+    origin = 'ares/sfc/memory/memory.cpp'
+    put('memory.cpp', includes(replace_once(read(origin), '    counter[id] = 0;',
+        '    counter[id] = 0;\n    nativeROM[id] = false;'), 'ares/sfc/memory'), origin)
+    origin = 'ares/sfc/cartridge/load.cpp'
+    put('cartridge-load.inc', replace_once(read(origin), 'for(auto leaf : node.find("map")) loadMap(leaf, rom);',
+        'for(auto leaf : node.find("map")) bus.nativeROM[loadMap(leaf, rom)] = true;'), origin)
+    origin = 'ares/sfc/cartridge/cartridge.cpp'
+    source = includes(read(origin), 'ares/sfc/cartridge')
+    source = source.replace((ARES / 'ares/sfc/cartridge/load.cpp').as_posix(), (out / 'cartridge-load.inc').as_posix())
+    put('cartridge.cpp', source, origin)
+    origin = 'ares/ares/ares.hpp'
+    put('ares/ares.hpp', replace_once(read(origin), 'static constexpr bool Threaded = true',
+                                    'static constexpr bool Threaded = false'), origin)
+    origin = 'ares/ares/ares.cpp.in'
+    source = replace_once(read(origin), '#include <ares/resource/resource.cpp>', '')
+    for key, value in [('ARES_NAME', 'snes-native'), ('ARES_VERSION', 'research'),
+                       ('ARES_LEGAL_COPYRIGHT_SHORT', 'ares team, Near et al'),
+                       ('ARES_WEBSITE', 'github.com/fabegalo/snes-native')]:
+        source = source.replace('@' + key + '@', value)
+    put('ares.cpp', source, origin)
+    # Retain real upstream pointer sprites; the normal ares build embeds these too.
+    resources = 'namespace Resource::Sprite::SuperFamicom {\n'
+    for color in ('Blue', 'Green', 'Red'):
+        path = f'ares/ares/resource/sprite/sfc/crosshair-{color.lower()}.png'
+        data = (ARES / path).read_bytes()
+        resources += f'inline const unsigned char Crosshair{color}[]={{' + ','.join(map(str, data)) + '};\n'
+        receipts[path] = dict(input=path, input_sha256=hashlib.sha256(data).hexdigest())
+    put('ares/resource/resource.hpp', resources + '}\n', 'ares/ares/resource/resource.bml')
+    (out / 'adaptation.json').write_text(json.dumps(receipts, indent=2) + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    adapt(Path(sys.argv[1]).resolve())
