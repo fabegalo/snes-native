@@ -54,7 +54,67 @@ Host: Windows x64; Clang 22.1.8; CMake 3.31.6; ares
   319,344 stereo sample frames, 214,981 nonzero frames. Recorded input is not
   evidence of a physical controller.
 
+## 2026-12-07 — maintainer's interactive tests
+
+The maintainer reported that Super Mario World and Donkey Kong Country looked
+good, with working audible sound and controls. This is human confirmation of the
+host output and input path for these local Windows x64 sessions. The input device,
+levels reached and objectives completed were not specified; no physical XInput
+pad, completed level or full-game certification is inferred.
+
+| Original cartridge | Interactive session result |
+| --- | --- |
+| Super Mario World (USA), revision 0; SHA-256 `0838e531fe22c077528febe14cb3ff7c492f1f5fa8de354192bdff7137c27f5b` | 16,677 frames in 279,252 ms; 226,998,860 native 65C816 and 73,159,078 native SPC700 operations; 13,319,596 stereo sample frames, 11,883,096 nonzero; 6,289 pressed input polls; session finished without an AOT miss |
+| Donkey Kong Country (USA), revision 2; SHA-256 `628147468c3539283197f58f03b94df49758a332831857481ea9cc31645f0527` | 5,950 frames in 99,080 ms; 76,113,038 native 65C816 and 28,967,908 native SPC700 operations; 4,752,110 stereo sample frames, 4,240,344 nonzero; 3,786 pressed input polls; session finished without an AOT miss |
+
+Donkey Kong Country uses the standard HiROM profile. Its initial explicit stops
+at SPC700 `$04B8` and `$05E8` produced two RAM images, prepared offline before the
+interactive session. The original cartridge and audio firmware were unchanged;
+no title-specific runtime code or interpreted fallback was added.
+
+Super Mario World's 2,048-byte SRAM changed during its session and was written
+back. Donkey Kong Country's SRAM remained unchanged. Neither observation proves
+an in-game progression save or its successful reload through the game's own UI.
+
+## 2026-12-07: writable-code preparation from original inputs
+
+Contract 3 adds static input analysis to preparation. It derives guarded physical
+address/byte variants from constant code writes, indexed generation loops,
+ROM-to-RAM block moves, audio upload blocks and constant audio-port transfer
+routines. SM83 literal WRAM/HRAM writes are also analyzed. No interpreter or JIT
+was added to the native machine, and no game-specific runtime patch was added.
+
+`tests/preparation_smoke.py` prepares once in a newly created private cache and
+then runs once. It never retries a miss. It asserts there were no discovery inputs
+before preparation and no new captures after execution, and verifies the original
+ROM, media and firmware hashes remained unchanged. All saves are private.
+
+| Input | Cold preparation and native execution |
+| --- | --- |
+| Owned constructed-WRAM fixture | 120 frames; a routine assembled with individual constant writes executes natively from WRAM and writes the expected `0x5a` to private cartridge save RAM |
+| Super Mario World (USA), SHA-256 `0838e531fe22c077528febe14cb3ff7c492f1f5fa8de354192bdff7137c27f5b` | 600 frames; 8,109,513 native 65C816 and 2,651,437 SPC700 operations; 479,144 stereo sample frames, 238,284 nonzero; no miss or capture. The generated OAM routine is prepared from its ROM construction loop, rather than from an observed WRAM page |
+| Donkey Kong Country (USA), Rev 2, SHA-256 `628147468c3539283197f58f03b94df49758a332831857481ea9cc31645f0527` | 600 frames; 10,654,334 native 65C816 and 2,973,550 SPC700 operations; 479,147 stereo sample frames, 277,203 nonzero; no miss or capture. Static transfer analysis covers the loader and driver at the previously missing SPC700 addresses `$04B8` and `$05E8` |
+| Original Sufami STBIOS, SHA-256 `edacb453da14f825f05d1134d6035f4bf034e55f7cfb97c70c4ee107eabc7342`, with Sailor Moon Sailor Stars: Fuwafuwa Panic 2, payload SHA-256 `f73bda08743565e0bd101632ebbac2d363d703a3ab39d23f49d95217cab29269` | 3,600 frames with scripted menu input; 54,933,533 native 65C816 and 15,556,500 SPC700 operations; 2,875,201 stereo sample frames, 2,576,499 nonzero; 70 pressed input polls; no miss or capture. This crosses the previous CPU `$A0:173D` stop without an earlier gameplay session |
+
+Nine focused static-analysis tests cover constant and unknown sources, CPU widths,
+RAM banks, block moves, computed indexed-write loops, sparse upload blocks, SM83
+HRAM writes and an indirect ROM-to-audio-port uploader call with constant parameters.
+The five content/AOT and six adapter/media tests also pass.
+
+These are bounded headless execution results. Audible host playback, a complete
+campaign, every menu choice and physical hardware conformance are not inferred.
+`preparation.json` deliberately records `complete: false`: unrecognized computed
+writes, decompression and indirect code sources still require further analysis.
+The old capture path remains available for diagnosis; it is not used by these
+cold-preparation acceptance checks.
+
+## Reproduction and remaining qualification
+
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.
+From the existing C++ developer environment, run `python tests/preparation_smoke.py`
+for the owned cold-WRAM fixture. To check a supplied cartridge, pass its path, an
+optional `--input-script`, and a bounded `--frames` value. Adapter media options
+match `scripts/snes.py`. A miss fails the check immediately, without another build.
 For an already prepared machine and matching authorized inputs, run:
 
 ```powershell

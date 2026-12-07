@@ -10,10 +10,11 @@ import subprocess
 import sys
 from content import inspect, boards, sha
 from codegen import generate
+from family import board_text, media_for
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / '.local'
-CONTRACT = 1
+CONTRACT = 3
 
 
 def write_json(path, value):
@@ -46,9 +47,16 @@ def prepare(info, rom, args):
     if len(ipl) != 64:
         raise ValueError('SPC700 IPL must contain exactly 64 bytes')
     compiler = args.compiler or ('clang-cl' if os.name == 'nt' else 'clang++')
+    media = media_for(info, args)
+    media_identity = {role: {k: v for k, v in meta.items() if k != 'path'}
+                      for role, (meta, _) in media.items()}
     identity = dict(rom=info['sha256'], revision=info['revision'], region=info['region'],
-                    ipl=sha(ipl), tool=fingerprint(compiler))
+                    profile=info['profile'], media=media_identity, ipl=sha(ipl), tool=fingerprint(compiler))
     discovery = LOCAL / 'discovery' / info['sha256'] / sha(ipl)
+    if media_identity:
+        discovery = discovery / sha(json.dumps(media_identity, sort_keys=True).encode())
+    if os.name == 'nt':
+        discovery = Path('\\\\?\\' + str(discovery))
     # Include every captured variant before selecting the cache key.
     images = sorted(discovery.glob('*.bin')) if discovery.exists() else []
     if len(images) > 200 or sum(p.stat().st_size for p in images) > 1024**3:
@@ -63,9 +71,9 @@ def prepare(info, rom, args):
         if (cached.get('executable_sha256') == sha(exe.read_bytes())
                 and cached.get('boards_sha256') == sha((out / 'boards.bml').read_bytes())
                 and cached.get('identity') == json.loads(json.dumps(identity))):
-            return out, exe, discovery
-    generate(info, rom, ipl, discovery, out)
-    (out / 'boards.bml').write_text(boards(info['mapping'], info['sram_bytes'], info['bytes']), encoding='utf-8', newline='\n')
+            return out, exe, discovery, media
+    generate(info, rom, ipl, discovery, out, media)
+    (out / 'boards.bml').write_text(board_text(info), encoding='utf-8', newline='\n')
     build = ROOT / 'build'
     ccompiler = 'clang-cl' if os.name == 'nt' and Path(compiler).stem == 'clang-cl' else 'clang'
     subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
@@ -75,8 +83,9 @@ def prepare(info, rom, args):
     shutil.copyfile(build / exe.name, exe)
     write_json(stamp, dict(identity=identity, executable_sha256=sha(exe.read_bytes()),
                           boards_sha256=sha((out / 'boards.bml').read_bytes()),
+                          preparation=json.loads((out / 'preparation.json').read_text(encoding='utf-8')),
                           status='compiled; software execution unqualified'))
-    return out, exe, discovery
+    return out, exe, discovery, media
 
 
 def main():
@@ -88,6 +97,8 @@ def main():
     p.add_argument('--headless', action='store_true')
     p.add_argument('--frames', type=int)
     p.add_argument('--input-script', type=Path)
+    for role in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info'):
+        p.add_argument('--' + role, type=Path)
     args = p.parse_args()
     if args.frames is not None and not 1 <= args.frames <= 36000:
         p.error('--frames must be 1..36000')
@@ -99,30 +110,46 @@ def main():
             write_json(LOCAL / 'catalog' / (info['source_sha256'] + '.json'), info)
         print(json.dumps(info, ensure_ascii=False, indent=2))
         return 0
-    out, exe, discovery = prepare(info, rom, args)
+    out, exe, discovery, media = prepare(info, rom, args)
     if args.command == 'prepare':
         print(exe)
         return 0
     state = LOCAL / 'state' / info['sha256']
+    if info['profile'] != 'cartridge':
+        state = LOCAL / 'state' / info['profile'] / info['sha256']
     state.mkdir(parents=True, exist_ok=True)
-    lock = state / 'session.lock'
+    locks = []
+    lock_dirs = [state]
+    for role, (meta, _) in media.items():
+        if meta.get('battery'):
+            identity = meta['sha256'] + ('-' + media['bs-flash-info'][0]['sha256'] if role == 'bs-flash' else '')
+            lock_dirs.append(LOCAL / 'state/media' / identity)
     try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
-        raise ValueError('session state is locked; close its session, or remove a stale session.lock after verifying no session is running')
-    try:
-        os.write(fd, str(os.getpid()).encode())
-        os.close(fd)
+        for directory in sorted(set(lock_dirs)):
+            directory.mkdir(parents=True, exist_ok=True)
+            lock = directory / 'session.lock'
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                raise ValueError('session state is locked; close its session, or remove a stale session.lock after verifying no session is running')
+            locks.append(lock)
+            with os.fdopen(fd, 'w') as stream:
+                stream.write(str(os.getpid()))
         command = [str(exe), str(args.rom.resolve()), str(args.ipl.resolve()), str(out), str(discovery), str(state)]
+        command += ['--media-state-dir', str(LOCAL / 'state/media')]
+        for role, (meta, _) in media.items():
+            command += ['--media', role, meta['path']]
         if args.headless:
             command.append('--headless')
         if args.frames:
             command += ['--frames', str(args.frames)]
         if args.input_script:
             command += ['--input-script', str(args.input_script.resolve(strict=True))]
+        print('snes-native: session started', flush=True)
         return subprocess.run(command, cwd=ROOT).returncode
     finally:
-        lock.unlink(missing_ok=True)
+        for lock in reversed(locks):
+            lock.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':

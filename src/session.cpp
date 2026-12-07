@@ -1,20 +1,34 @@
 #include "host.hpp"
 #include "aot.hpp"
+#include "native.hpp"
 #include <sfc/sfc.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iomanip>
+#include <map>
 #include <set>
 #include <sstream>
 #include <vector>
 using namespace ares;
 namespace fs = std::filesystem;
 
+static fs::path hostPath(const fs::path& path){
+#ifdef _WIN32
+  auto native=fs::absolute(path).native();
+  if(native.starts_with(L"\\\\?\\"))return path;
+  if(native.starts_with(L"\\\\"))return fs::path(L"\\\\?\\UNC\\"+native.substr(2));
+  return fs::path(L"\\\\?\\"+native);
+#else
+  return path;
+#endif
+}
+
 static std::vector<unsigned char> readFile(const fs::path& path, std::uintmax_t max) {
   if(!fs::is_regular_file(path) || fs::file_size(path)>max) throw std::runtime_error("Invalid input size: " + path.string());
-  std::ifstream f(path, std::ios::binary);
+  std::ifstream f(hostPath(path), std::ios::binary);
   if(!f) throw std::runtime_error("Unreadable input: " + path.string());
   std::vector<unsigned char> b(std::istreambuf_iterator<char>(f), {});
   if(f.bad()) throw std::runtime_error("Input read failed");
@@ -22,7 +36,7 @@ static std::vector<unsigned char> readFile(const fs::path& path, std::uintmax_t 
 }
 static std::string digest(const std::vector<unsigned char>& b) { return Hash::SHA256(b).digest().data(); }
 namespace snn {
-std::uint64_t cpu_retired=0, spc_retired=0;
+std::uint64_t cpu_retired=0, spc_retired=0, gb_retired=0;
 bool blocked=false;
 fs::path discovery;
 static void capture(const char* prefix, const std::vector<unsigned char>& b) {
@@ -44,13 +58,19 @@ static void capture(const char* prefix, const std::vector<unsigned char>& b) {
       std::vector<unsigned char> b(65536);
       for(unsigned i=0;i<b.size();++i)b[i]=dsp.apuram[i];
       capture("spc",b);
-    } else if(!std::strcmp(name,"cpu")) {
-      unsigned a=pc;
-      if(!(a&0x40e000))a=0x7e0000|(a&0x1fff);
-      if(a>=0x7e0000 && a<=0x7fffff){
-        std::vector<unsigned char>b(131072);
-        for(unsigned i=0;i<b.size();++i)b[i]=cpu.wram[i];
-        capture("cpu",b);
+    } else if(!std::strcmp(name,"cpu") || !std::strcmp(name,"sm83")) {
+      auto address=!std::strcmp(name,"cpu")?snn::cpu_address(pc):snn::gb_address(pc);
+      const std::set<unsigned> writable={snn::WRAM,snn::CartRAM,snn::DownloadRAM,snn::BSMemory,snn::SlotARAM,snn::SlotBRAM,snn::GBWRAM,snn::GBHRAM,snn::GBCartRAM};
+      if(writable.contains(address.kind)){
+        auto bytes=snn::memory_bytes(address.kind);
+        auto base=address.offset & ~65535u;
+        if(base<bytes.size()){
+          auto size=std::min<std::size_t>(65536,bytes.size()-base);
+          std::vector<unsigned char>b(bytes.begin()+base,bytes.begin()+base+size);
+          std::ostringstream prefix;
+          prefix<<"memory-"<<address.kind<<'-'<<std::hex<<std::setw(8)<<std::setfill('0')<<base;
+          capture(prefix.str().c_str(),b);
+        }
       }
     }
   } catch(const std::exception& e){std::cerr<<e.what()<<'\n';}
@@ -64,9 +84,11 @@ struct Session : ares::Platform {
   Node::System node;
   VFS::Pak systemPak=std::make_shared<vfs::directory>();
   VFS::Pak cartPak=std::make_shared<vfs::directory>();
+  std::map<std::string,VFS::Pak> mediaPak;
+  std::map<std::string,fs::path> mediaPaths;
   std::vector<Node::Audio::Stream> streams;
   std::vector<short> pcm;
-  fs::path prepared,state;
+  fs::path prepared,state,mediaState;
   std::string loadedSaveHash,saveHash;
   unsigned resets=0;
   std::uint64_t pressedPolls=0;
@@ -75,7 +97,74 @@ struct Session : ares::Platform {
 
   explicit Session(bool headless):host(headless){}
   ~Session(){if(node)node->unload();ares::platform=nullptr;}
-  auto pak(Node::Object n)->VFS::Pak override {return n->name()=="Super Famicom Cartridge"?cartPak:systemPak;}
+  auto pak(Node::Object n)->VFS::Pak override {
+    if(n->name()=="Super Famicom Cartridge")return cartPak;
+    if(n->name()=="Game Boy Cartridge")return mediaPak.at("gb-rom");
+    if(n->name()=="BS Memory Cartridge")return mediaPak.at(mediaPak.contains("bs-flash")?"bs-flash":"bs-memory");
+    if(n->name()=="Sufami Turbo Cartridge")return mediaPak.at(Node::parent(n)->name()=="Sufami Turbo Slot A"?"slot-a":"slot-b");
+    return systemPak;
+  }
+
+  fs::path mediaDirectory(const std::string& role) const {
+    std::string identity=snn::media_sha256(role.c_str());
+    if(role=="bs-flash")identity+="-"+std::string(snn::media_sha256("bs-flash-info"));
+    return mediaState/identity;
+  }
+  std::vector<unsigned char> persistent(const fs::path& file,unsigned size,std::vector<unsigned char> initial={}){
+    if(initial.empty())initial.resize(size,0xff);
+    if(fs::exists(file)){
+      initial=readFile(file,size);
+      if(initial.size()!=size)throw std::runtime_error("Persistent media length differs from cartridge");
+    }
+    return initial;
+  }
+
+  std::vector<unsigned char> mediaData(const std::string& role){
+    unsigned offset=snn::media_offset(role.c_str()),size=snn::media_size(role.c_str());
+    auto data=readFile(mediaPaths.at(role),std::uintmax_t(size)+offset);
+    if(data.size()!=std::uintmax_t(size)+offset || digest(data)!=snn::media_source_sha256(role.c_str()))
+      throw std::runtime_error("Secondary source hash differs from native module: "+role);
+    data.erase(data.begin(),data.begin()+offset);
+    if(digest(data)!=snn::media_sha256(role.c_str()))throw std::runtime_error("Secondary payload hash differs from native module: "+role);
+    return data;
+  }
+  void loadMedia(){
+    const std::set<std::string> roles={"gb-rom","gb-boot","slot-a","slot-b","bs-memory","bs-flash","bs-flash-info"};
+    for(const auto& [role,path]:mediaPaths)if(!roles.contains(role))throw std::runtime_error("Unknown media role");
+    for(const auto& role:roles){
+      bool expected=snn::media_sha256(role.c_str())[0];
+      if(expected!=mediaPaths.contains(role))throw std::runtime_error("Secondary media differs from native module: "+role);
+    }
+    for(const auto& role:roles){
+      if(!mediaPaths.contains(role) || role=="bs-flash-info")continue;
+      unsigned size=snn::media_size(role.c_str());
+      auto data=mediaData(role);
+      if(role=="gb-boot"){
+        cartPak->append("sm83.boot.rom",std::span<const u8>(data));
+        continue;
+      }
+      auto pak=std::make_shared<vfs::directory>();
+      pak->setAttribute("title","User cartridge");
+      if(role=="gb-rom")pak->setAttribute("board",snn::gb_mapper());
+      if(role=="bs-flash"){
+        data=persistent(mediaDirectory(role)/"program.flash",size,std::move(data));
+        pak->append("program.flash",std::span<const u8>(data));
+        auto metadata=mediaDirectory(role)/"flash.bml";
+        auto initial=mediaData("bs-flash-info");
+        auto bytes=fs::exists(metadata)?readFile(metadata,65536):initial;
+        auto original=BML::unserialize(string_view(reinterpret_cast<const char*>(initial.data()),initial.size()));
+        auto current=BML::unserialize(string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size()));
+        for(const char* field:{"flash/vendor","flash/device","flash/serial"})
+          if(original[field].natural()!=current[field].natural())throw std::runtime_error("Saved BS flash chip identity changed");
+        pak->append("flash.bml",std::span<const u8>(bytes));
+      }else pak->append("program.rom",std::span<const u8>(data));
+      if(unsigned ram=snn::media_ram_size(role.c_str());ram && role!="bs-flash"){
+        auto bytes=snn::media_battery(role.c_str())?persistent(mediaDirectory(role)/"save.ram",ram):std::vector<unsigned char>(ram,0xff);
+        pak->append("save.ram",std::span<const u8>(bytes));
+      }
+      mediaPak.emplace(role,pak);
+    }
+  }
   void attach(Node::Object n) override {
     if(auto s=n->cast<Node::Audio::Stream>()){s->setResamplerFrequency(48000);streams.push_back(s);}
   }
@@ -127,6 +216,9 @@ struct Session : ares::Platform {
     cartPak->setAttribute("region",snn::region());
     cartPak->setAttribute("board",snn::board());
     cartPak->append("program.rom",std::span<const u8>(rom));
+    if(std::string(snn::profile())=="bsx")cartPak->append("download.ram",524288);
+    if(std::string(snn::profile())=="sgb2")cartPak->setAttribute("oscillator","20971520");
+    loadMedia();
     if(auto size=snn::save_size()){
       std::vector<unsigned char> b(size,0xff);
       if(snn::persistent_save() && fs::exists(state/"save.ram")){
@@ -144,24 +236,56 @@ struct Session : ares::Platform {
     if(!slot)throw std::runtime_error("Cartridge slot missing");
     slot->allocate();slot->connect();
     auto& c=SuperFamicom::cartridge;
-    if(!c.rom || c.rom.size()!=rom.size() || c.has.SA1 || c.has.SuperFX || c.has.ICD || c.has.MCC || c.has.NECDSP || c.has.HitachiDSP || c.has.ARMDSP)
+    std::string profile=snn::profile();
+    bool sgb=profile=="sgb1" || profile=="sgb2",bsx=profile=="bsx",sufami=profile=="sufami-turbo";
+    auto& program=bsx?SuperFamicom::mcc.rom:c.rom;
+    if(!program || program.size()!=rom.size() || c.has.SA1 || c.has.SuperFX || c.has.NECDSP || c.has.HitachiDSP || c.has.ARMDSP || bool(c.has.ICD)!=sgb || bool(c.has.MCC)!=bsx || bool(c.has.SufamiTurboSlotA)!=sufami)
       throw std::runtime_error("Unexpected or unsupported cartridge hardware");
+    if(sgb){
+      auto slot=SuperFamicom::icd.node->find<Node::Port>("Cartridge Slot");
+      if(!slot)throw std::runtime_error("Game Boy cartridge slot missing");
+      slot->allocate();slot->connect();
+    }
+    for(const auto& [role,pak]:mediaPak){
+      if(role=="gb-rom")continue;
+      const char* name=role=="slot-a"?"Sufami Turbo Slot A":role=="slot-b"?"Sufami Turbo Slot B":"BS Memory Slot";
+      auto port=c.node->find<Node::Port>(name);
+      if(!port)throw std::runtime_error("Requested cartridge slot missing");
+      port->allocate();port->connect();
+    }
+    if(bsx){
+      auto port=node->find<Node::Port>("Expansion Port");
+      if(!port || !port->allocate("Satellaview"))throw std::runtime_error("Satellaview expansion missing");
+      port->connect();
+    }
     auto pad=node->find<Node::Port>("Controller Port 1");
     if(!pad)throw std::runtime_error("Controller port missing");
     pad->allocate("Gamepad");pad->connect();
     node->power(false);
   }
+  std::vector<unsigned char> pakBytes(VFS::Pak pak,const char* name,unsigned size){
+    auto file=pak->read(name);
+    if(!file || file->size()!=size)throw std::runtime_error("Runtime persistent media length mismatch");
+    std::vector<unsigned char> bytes(size);file->read(bytes.data(),bytes.size());return bytes;
+  }
+  void atomicSave(const fs::path& file,const std::vector<unsigned char>& b){
+    fs::create_directories(file.parent_path());
+    auto tmp=file;tmp+=".tmp";
+    {std::ofstream f(tmp,std::ios::binary);f.write(reinterpret_cast<const char*>(b.data()),b.size());f.close();if(!f)throw std::runtime_error("Persistent media write failed");}
+    snn::replaceFile(tmp,file);
+  }
   void save(){
-    using namespace SuperFamicom;
-    if(!snn::persistent_save())return;
-    if(auto size=snn::save_size()){
-      if(cartridge.ram.size()!=size)throw std::runtime_error("Runtime SRAM length mismatch");
-      std::vector<unsigned char>b(size);
-      for(unsigned i=0;i<size;++i)b[i]=cartridge.ram.read(i);
-      saveHash=digest(b);
-      auto tmp=state/"save.ram.tmp";
-      {std::ofstream f(tmp,std::ios::binary);f.write(reinterpret_cast<const char*>(b.data()),b.size());f.close();if(!f)throw std::runtime_error("SRAM write failed");}
-      snn::replaceFile(tmp,state/"save.ram");
+    if(snn::persistent_save() && snn::save_size()){
+      auto bytes=pakBytes(cartPak,"save.ram",snn::save_size());saveHash=digest(bytes);atomicSave(state/"save.ram",bytes);
+    }
+    for(const auto& [role,pak]:mediaPak){
+      if(!snn::media_battery(role.c_str()))continue;
+      if(role=="bs-flash"){
+        atomicSave(mediaDirectory(role)/"program.flash",pakBytes(pak,"program.flash",snn::media_size(role.c_str())));
+        auto file=pak->read("flash.bml");
+        if(!file || file->size()>65536)throw std::runtime_error("Invalid flash metadata size");
+        atomicSave(mediaDirectory(role)/"flash.bml",pakBytes(pak,"flash.bml",file->size()));
+      }else if(unsigned size=snn::media_ram_size(role.c_str()))atomicSave(mediaDirectory(role)/"save.ram",pakBytes(pak,"save.ram",size));
     }
   }
   void diagnostics(){
@@ -183,27 +307,32 @@ struct Session : ares::Platform {
 static int run(int argc,char** argv){
   try{
     if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file]");
-    bool headless=false;unsigned limit=0;fs::path input;
+    bool headless=false;unsigned limit=0;fs::path input,mediaState;
+    std::map<std::string,fs::path> media;
     for(int i=6;i<argc;++i){
       std::string arg=argv[i];
       if(arg=="--headless")headless=true;
+      else if(arg=="--media-state-dir" && i+1<argc)mediaState=hostPath(fs::u8path(argv[++i]));
+      else if(arg=="--media" && i+2<argc){std::string role=argv[++i];if(!media.emplace(role,hostPath(fs::u8path(argv[++i]))).second)throw std::runtime_error("Duplicate media role");}
       else if(arg=="--input-script" && i+1<argc)input=fs::u8path(argv[++i]);
       else if(arg=="--frames" && i+1<argc){std::string v=argv[++i];size_t used;auto n=std::stoul(v,&used);if(used!=v.size()||n<1||n>36000)throw std::runtime_error("Frame limit must be 1..36000");limit=n;}
       else throw std::runtime_error("Unknown native session argument");
     }
     if(headless && !limit)throw std::runtime_error("Headless sessions require a frame limit");
-    snn::discovery=fs::u8path(argv[4]);fs::create_directories(snn::discovery);
-    Session s(headless);s.prepared=fs::u8path(argv[3]);s.state=fs::u8path(argv[5]);fs::create_directories(s.state);
+    snn::discovery=hostPath(fs::u8path(argv[4]));fs::create_directories(snn::discovery);
+    Session s(headless);s.prepared=hostPath(fs::u8path(argv[3]));s.state=hostPath(fs::u8path(argv[5]));fs::create_directories(s.state);
+    s.mediaState=mediaState.empty()?s.state/"media":mediaState;s.mediaPaths=std::move(media);
     if(!input.empty())s.loadInput(input);
     s.start(fs::u8path(argv[1]),fs::u8path(argv[2]));
     auto start=std::chrono::steady_clock::now();
     while(!snn::blocked && s.host.poll() && (!limit||s.host.frames<limit))s.node->run();
-    s.diagnostics();if(!snn::blocked)s.save();
+    s.diagnostics();s.node->unload();s.node={};if(!snn::blocked)s.save();
     auto& h=s.host;
     std::ostringstream result;
     result<<"{\"contract\":"<<snn::contract_version<<",\"rom_sha256\":\""<<snn::rom_sha256()
           <<"\",\"blocked\":"<<(snn::blocked?"true":"false")<<",\"frames\":"<<h.frames
-          <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired
+          <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired<<",\"gb_native\":"<<snn::gb_retired
+          <<",\"profile\":\""<<snn::profile()<<'"'
           <<",\"audio_samples\":"<<h.samples<<",\"nonzero_audio\":"<<h.nonzero_audio
           <<",\"input_polls\":"<<h.input_polls<<",\"pressed_polls\":"<<s.pressedPolls
           <<",\"sram_loaded_sha256\":\""<<s.loadedSaveHash<<"\",\"sram_sha256\":\""<<s.saveHash

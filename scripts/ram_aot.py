@@ -1,0 +1,445 @@
+"""Discover input-derived writable-code variants before starting the hardware.
+
+These are conservative static candidates, not a proof of whole-game coverage.
+Unknown code still stops; no opcode-indexed RAM dispatcher is generated.
+"""
+import struct
+from content import sha
+
+
+def ram_offset(bank, address):
+    if bank in (0x7e, 0x7f):
+        return ((bank - 0x7e) << 16) | address
+    if (bank < 0x40 or 0x80 <= bank < 0xc0) and address < 0x2000:
+        return address
+    return None
+
+
+def rom_byte(info, sources, bank, address):
+    profile = info.get('profile', 'cartridge')
+    if profile == 'sufami-turbo':
+        if address < 0x8000:
+            return None
+        bank &= 0x7f
+        role = 'rom' if bank < 0x20 else 'slot-a' if bank < 0x40 else 'slot-b' if bank < 0x60 else None
+        if role not in sources:
+            return None
+        data = sources[role]
+        offset = ((bank & 31) << 15) | (address & 0x7fff)
+    elif profile == 'cartridge' and info.get('mapping') == 'LoROM':
+        if address < 0x8000 or bank in (0x7e, 0x7f):
+            return None
+        data = sources['rom']
+        offset = ((bank & 0x7f) << 15) | (address & 0x7fff)
+    elif profile == 'cartridge' and info.get('mapping') == 'HiROM':
+        if bank in (0x7e, 0x7f) or (bank & 0x7f) < 0x40 and address < 0x8000:
+            return None
+        data = sources['rom']
+        offset = ((bank & 0x3f) << 16) | address
+    else:
+        return None
+    # Only use unambiguous physical offsets; unusual ROM mirroring needs analysis.
+    return data[offset] if offset < len(data) else None
+
+
+def constant_writes(info, sources, spc_writes=None):
+    writes = set()
+    copies = []
+    analysis_steps = 0
+    for role, data in sources.items():
+        for start, opcode in enumerate(data):
+            if opcode not in (0xa9, 0xa2, 0xa0, 0xc2, 0xe2):
+                continue
+            # Enumerate both operand widths offline, including possible alignments.
+            for initial in range(4):
+                m8, x8 = bool(initial & 2), bool(initial & 1)
+                values = [0, 0, 0]
+                masks = [0, 0, 0]
+                direct = None
+                # Binary arithmetic is one candidate mode, not a proof for decimal-mode paths.
+                carry, decimal, zero, negative = None, False, None, None
+                cells, ports = {}, [None]*4
+                cursor, pending = None, False
+                calls, saved_flags = [], []
+                window = start
+                visited = set()
+                p = start
+                def flags(value, mask, size):
+                    width_mask = (1 << (size*8))-1
+                    if mask & width_mask != width_mask:
+                        return None, None
+                    return value & width_mask == 0, bool(value & (1 << (size*8-1)))
+                def emit(bank, target, value, mask, width, linear=False):
+                    nonlocal cursor, pending
+                    io = bank < 0x40 or 0x80 <= bank < 0xc0
+                    if io and 0x2140 <= target < 0x2144 and spc_writes is not None:
+                        for n in range(width):
+                            at = target+n-0x2140
+                            if at < 4:
+                                ports[at] = (value >> (8*n)) & 255 if (mask >> (8*n)) & 255 == 255 else None
+                        if target in (0x2142, 0x2143):
+                            cursor = ports[2] | ports[3] << 8 if ports[2] is not None and ports[3] is not None else None
+                            pending = True
+                        if target == 0x2140 and cursor is not None:
+                            if ports[0] == 0xcc and pending:
+                                pending = False  # IPL command starts the stream; it is not a payload byte.
+                            elif ports[1] is not None:
+                                spc_writes.add((cursor, ports[1])); cursor = (cursor+1) & 65535; pending = False
+                                if len(spc_writes) > 262144:
+                                    raise ValueError('static SPC transfer variant budget exceeded')
+                    for n in range(width):
+                        if (mask >> (8*n)) & 255 == 255:
+                            offset = ram_offset(bank + ((target+n) >> 16) if linear else bank, (target+n) & 65535)
+                            if offset is not None:
+                                writes.add((offset, (value >> (8*n)) & 255))
+                                if len(writes) > 262144:
+                                    raise ValueError('static writable-code variant budget exceeded')
+                for step in range(65536):
+                    analysis_steps += 1
+                    if analysis_steps > 20_000_000:
+                        raise ValueError('static writable-code analysis step budget exceeded')
+                    if p >= len(data) or p-window > 192 or (step >= 4096 and cursor is None):
+                        break
+                    snapshot = p, window, m8, x8, tuple(values), tuple(masks), direct, carry, decimal, zero, negative, tuple(sorted(cells.items())), tuple(ports), cursor, pending, tuple(calls), tuple(saved_flags)
+                    if snapshot in visited:
+                        break
+                    visited.add(snapshot)
+                    op = data[p]
+                    p += 1
+                    if op in (0xc2, 0xe2):
+                        if p >= len(data):
+                            break
+                        bits = data[p]; p += 1
+                        if bits & 32:
+                            m8 = op == 0xe2
+                        if bits & 16:
+                            x8 = op == 0xe2
+                            if x8:
+                                for r in (1, 2):
+                                    values[r] &= 255; masks[r] |= 0xff00
+                        if bits & 8:
+                            decimal = op == 0xe2
+                        if bits & 1:
+                            carry = op == 0xe2
+                    elif op in (0xa9, 0xa2, 0xa0, 0xa5, 0xa6, 0xa4, 0xbf, 0xb7):
+                        r = 1 if op in (0xa2, 0xa6) else 2 if op in (0xa0, 0xa4) else 0
+                        size = 1 if (m8 if r == 0 else x8) else 2
+                        operands = 3 if op == 0xbf else 1 if op in (0xa5, 0xa6, 0xa4, 0xb7) else size
+                        if p+operands > len(data):
+                            break
+                        source = int.from_bytes(data[p:p+operands], 'little'); p += operands
+                        loaded = []
+                        if op in (0xa9, 0xa2, 0xa0):
+                            loaded = list(source.to_bytes(size, 'little'))
+                        elif op in (0xa5, 0xa6, 0xa4):
+                            loaded = [cells.get(source+n) for n in range(size)]
+                        else:
+                            index = 1 if op == 0xbf else 2
+                            pointer = [cells.get(source+n) for n in range(3)] if op == 0xb7 else list(source.to_bytes(3, 'little'))
+                            if all(b is not None for b in pointer) and masks[index] == 65535:
+                                address = (int.from_bytes(bytes(pointer), 'little')+values[index]) & 0xffffff
+                                loaded = [rom_byte(info, sources, (address+n) >> 16, (address+n) & 65535) for n in range(size)]
+                            else:
+                                loaded = [None]*size
+                        v = sum((b or 0) << (8*n) for n, b in enumerate(loaded))
+                        known = sum(255 << (8*n) for n, b in enumerate(loaded) if b is not None)
+                        if size == 2 or r != 0:
+                            values[r], masks[r] = v, known | (0xff00 if size == 1 else 0)
+                        else:
+                            values[r] = (values[r] & 0xff00) | v; masks[r] = (masks[r] & 0xff00) | known
+                        zero, negative = flags(values[r], masks[r], size)
+                    elif op in (0x8d, 0x8e, 0x8c, 0x8f, 0x9f, 0x9d, 0x99, 0x85, 0x86, 0x84, 0x9c, 0x64):
+                        size = 3 if op in (0x8f, 0x9f) else 1 if op in (0x85, 0x86, 0x84, 0x64) else 2
+                        if p+size > len(data):
+                            break
+                        target = int.from_bytes(data[p:p+size], 'little'); p += size
+                        relative = target if size == 1 else None
+                        if size == 1:
+                            target = (target + (direct or 0)) & 65535
+                        if op in (0x9f, 0x9d, 0x99):
+                            index = 2 if op == 0x99 else 1
+                            if masks[index] != 65535:
+                                continue
+                            target = (target + values[index]) & (0xffffff if size == 3 else 65535)
+                        r = 1 if op in (0x8e, 0x86) else 2 if op in (0x8c, 0x84) else 0
+                        width = 1 if (m8 if r == 0 else x8) else 2
+                        value, mask = (0, 65535) if op in (0x9c, 0x64) else (values[r], masks[r])
+                        if relative is not None:
+                            for n in range(width):
+                                cells[relative+n] = (value >> (8*n)) & 255 if (mask >> (8*n)) & 255 == 255 else None
+                        if size != 1 or direct is not None:
+                            emit(target >> 16 if size == 3 else 0, target & 65535, value, mask, width, size == 3)
+                    elif op == 0x5b:  # TCD, a full 16-bit accumulator transfer
+                        updated = values[0] if masks[0] == 65535 else None
+                        if updated != direct:
+                            cells.clear()
+                        direct = updated
+                    elif op in (0xaa, 0xa8, 0x8a, 0x98):
+                        src, dst = {0xaa: (0, 1), 0xa8: (0, 2), 0x8a: (1, 0), 0x98: (2, 0)}[op]
+                        size = 1 if (m8 if dst == 0 else x8) else 2
+                        if size == 2:
+                            values[dst], masks[dst] = values[src], masks[src]
+                        elif dst:
+                            values[dst], masks[dst] = values[src] & 255, (masks[src] & 255) | 0xff00
+                        else:
+                            values[dst] = (values[dst] & 0xff00) | (values[src] & 255)
+                            masks[dst] = (masks[dst] & 0xff00) | (masks[src] & 255)
+                        zero, negative = flags(values[dst], masks[dst], size)
+                    elif op == 0xeb:  # XBA
+                        values[0] = ((values[0] & 255) << 8) | (values[0] >> 8)
+                        masks[0] = ((masks[0] & 255) << 8) | (masks[0] >> 8)
+                        zero, negative = flags(values[0], masks[0], 1)
+                    elif op in (0xcd, 0xec, 0xcc, 0xad) and p+2 <= len(data) and data[p:p+2] == b'\x40\x21':
+                        p += 2
+                        # Summarize an I/O acknowledgement wait; no input or hardware is fabricated.
+                        # Only the statically known fall-through can yield preparation candidates.
+                        if data[p:p+2] == b'\xd0\xfb' and op in (0xcd, 0xec, 0xcc):
+                            p += 2; zero, negative, carry = True, False, True
+                        elif op == 0xad and p+4 <= len(data) and data[p] == 0x45 and data[p+2:p+4] == b'\xd0\xf9':
+                            p += 4
+                            mask = 255 if m8 else 65535
+                            values[0] &= ~mask; masks[0] |= mask
+                            zero, negative = True, False
+                        else:
+                            break
+                    elif op in (0x09, 0x29, 0x49, 0x69, 0xe9, 0xc9, 0xe0, 0xc0, 0x65, 0x45, 0xc5, 0xe4, 0xc4):
+                        indirect = op in (0x65, 0x45, 0xc5, 0xe4, 0xc4)
+                        op = {0x65: 0x69, 0x45: 0x49, 0xc5: 0xc9, 0xe4: 0xe0, 0xc4: 0xc0}.get(op, op)
+                        r = 1 if op == 0xe0 else 2 if op == 0xc0 else 0
+                        size = 1 if (m8 if r == 0 else x8) else 2
+                        operands = 1 if indirect else size
+                        if p+operands > len(data):
+                            break
+                        source = int.from_bytes(data[p:p+operands], 'little'); p += operands
+                        memory = [cells.get(source+n) for n in range(size)] if indirect else list(source.to_bytes(size, 'little'))
+                        v = sum((b or 0) << (8*n) for n, b in enumerate(memory))
+                        mask = (1 << (size*8))-1
+                        known = masks[r] & mask == mask and all(b is not None for b in memory)
+                        if op in (0x69, 0xe9) and (decimal is not False or carry is None):
+                            known = False
+                        if not known:
+                            if op not in (0xc9, 0xe0, 0xc0):
+                                masks[r] &= ~mask
+                            zero, negative = None, None
+                            if op in (0x69, 0xe9, 0xc9, 0xe0, 0xc0):
+                                carry = None
+                            continue
+                        old = values[r] & mask
+                        if op == 0x09: result = old | v
+                        elif op == 0x29: result = old & v
+                        elif op == 0x49: result = old ^ v
+                        elif op == 0x69: result = old + v + int(carry)
+                        else: result = old-v-(int(not carry) if op == 0xe9 else 0)
+                        if op in (0x69, 0xe9, 0xc9, 0xe0, 0xc0):
+                            carry = result > mask if op == 0x69 else result >= 0
+                        zero, negative = flags(result & mask, mask, size)
+                        if op not in (0xc9, 0xe0, 0xc0):
+                            values[r] = (values[r] & ~mask) | (result & mask)
+                    elif op in (0x1a, 0x3a, 0xe8, 0xca, 0xc8, 0x88):
+                        r = 1 if op in (0xe8, 0xca) else 2 if op in (0xc8, 0x88) else 0
+                        size = 1 if (m8 if r == 0 else x8) else 2
+                        mask = (1 << (size*8))-1
+                        if masks[r] & mask != mask:
+                            zero, negative = None, None
+                        else:
+                            value = (values[r]+(1 if op in (0x1a, 0xe8, 0xc8) else -1)) & mask
+                            values[r] = (values[r] & ~mask) | value
+                            zero, negative = flags(value, mask, size)
+                    elif op in (0x10, 0x30, 0xd0, 0xf0, 0x90, 0xb0, 0x80):
+                        if p >= len(data):
+                            break
+                        jump = int.from_bytes(data[p:p+1], 'little', signed=True); p += 1
+                        condition = True if op == 0x80 else negative if op in (0x10, 0x30) else zero if op in (0xd0, 0xf0) else carry
+                        if condition is None:
+                            break
+                        take = not condition if op in (0x10, 0xd0, 0x90) else condition
+                        if take:
+                            target = p+jump
+                            if not window <= target <= window+192:
+                                break
+                            p = target
+                    elif op == 0x20 and p+2 <= len(data):
+                        target = int.from_bytes(data[p:p+2], 'little'); p += 2
+                        if info.get('mapping') == 'HiROM' and info.get('profile', 'cartridge') == 'cartridge':
+                            at = (window & ~65535) | target
+                        elif (info.get('mapping') == 'LoROM' or info.get('profile') == 'sufami-turbo') and target >= 0x8000:
+                            at = (window & ~32767) | (target & 32767)
+                        else:
+                            break
+                        body = data[at:at+192]
+                        if len(calls) >= 4 or not all(port in body for port in (b'\x40\x21', b'\x41\x21', b'\x42\x21')):
+                            break
+                        calls.append((p, window)); p, window = at, at
+                    elif op == 0x60 and calls:
+                        p, window = calls.pop()
+                    elif op == 0x08:
+                        if len(saved_flags) >= 8:
+                            break
+                        saved_flags.append((m8, x8, carry, decimal, zero, negative))
+                    elif op == 0x28 and saved_flags:
+                        m8, x8, carry, decimal, zero, negative = saved_flags.pop()
+                        if x8:
+                            for r in (1, 2):
+                                values[r] &= 255; masks[r] |= 0xff00
+                    elif op in (0x54, 0x44):  # MVN/MVP: registers and both banks must be constant
+                        if p+2 > len(data) or masks != [65535]*3:
+                            break
+                        destination, source = data[p:p+2]; p += 2
+                        count, x, y = values
+                        step = 1 if op == 0x54 else -1
+                        candidate = []
+                        for n in range(count+1):
+                            sx = (x & 0xff00) | ((x+n*step) & 255) if x8 else (x+n*step) & 65535
+                            dy = (y & 0xff00) | ((y+n*step) & 255) if x8 else (y+n*step) & 65535
+                            offset = ram_offset(destination, dy)
+                            byte = rom_byte(info, sources, source, sx)
+                            if offset is None or byte is None:
+                                candidate = []; break
+                            candidate.append((offset, byte))
+                        if candidate:
+                            writes.update(candidate)
+                            if len(writes) > 262144:
+                                raise ValueError('static writable-code variant budget exceeded')
+                            receipt = dict(source=role, instruction_offset=p-3, bytes=count+1)
+                            if receipt not in copies:
+                                copies.append(receipt)
+                        break
+                    elif op in (0x18, 0x38):
+                        carry = op == 0x38
+                    elif op in (0xd8, 0xf8):
+                        decimal = op == 0xf8
+                    elif op in (0xea, 0x78, 0x58, 0x48, 0x8b, 0xab, 0xda, 0x5a, 0x0b, 0x4b):
+                        pass
+                    else:
+                        # Unknown instructions end this path; never assume a register survived.
+                        break
+    return writes, copies
+
+
+def upload_blocks(data):
+    """IPL block streams: (length16, destination16, payload)*, (0, entry16).
+
+    Require two adjacent blocks or at least three non-adjacent blocks, a valid
+    terminator returning to the first code block, and bounded writes. Never fill holes.
+    """
+    used = set()
+    results = []
+    prepared_bytes = 0
+    for start in range(len(data)-8):
+        if start in used:
+            continue
+        length, address = struct.unpack_from('<HH', data, start)
+        end = start+4+length
+        if length < 16 or address < 0x100 or address+length > 65536 or end+4 > len(data):
+            continue
+        next_length, next_address = struct.unpack_from('<HH', data, end)
+        if not next_length or next_address+next_length > 65536:
+            continue
+        adjacent = next_address == address+length
+        p, spans, headers, total = start, [], [], 0
+        for _ in range(1024):
+            if p+4 > len(data):
+                break
+            length, target = struct.unpack_from('<HH', data, p)
+            headers.append(p); p += 4
+            if not length:
+                entry_ok = address <= target < address+spans[0][2] if adjacent else target == address
+                if len(spans) >= (2 if adjacent else 3) and entry_ok:
+                    prepared_bytes += total
+                    if prepared_bytes > 16*1024*1024:
+                        raise ValueError('static SPC upload budget exceeded')
+                    results.append((start, target, [(base, data[offset:offset+size]) for base, offset, size in spans]))
+                    used.update(headers)
+                break
+            total += length
+            if total > 262144 or target+length > 65536 or p+length > len(data):
+                break
+            spans.append((target, p, length)); p += length
+    return results
+
+
+def discover(info, rom, media):
+    sources = {'rom': rom, **{role: data for role, (_, data) in media.items()
+                             if role in ('slot-a', 'slot-b', 'bs-memory', 'bs-flash')}}
+    spc_literals = set()
+    writes, copies = constant_writes(info, sources, spc_literals)
+    # Pack adjacent known bytes without inventing values for holes or merging variants.
+    runs = []
+    for offset, byte in sorted(writes):
+        if runs and runs[-1][0]+len(runs[-1][1]) == offset:
+            runs[-1][1].append(byte)
+        else:
+            runs.append((offset, bytearray([byte])))
+    cpu = [(2, base, bytes(b)) for base, b in runs]
+    spc, streams, seen = [], [], set()
+    for role, data in sources.items():
+        for offset, entry, blocks in upload_blocks(data):
+            streams.append(dict(source=role, offset=offset, entry=entry, blocks=len(blocks), bytes=sum(len(b) for _, b in blocks)))
+            for base, block in blocks:
+                key = base, sha(block)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if spc and spc[-1][0]+len(spc[-1][1]) == base:
+                    spc[-1] = spc[-1][0], spc[-1][1]+block
+                else:
+                    spc.append((base, block))
+    for offset, byte in sorted(spc_literals):
+        if spc and spc[-1][0]+len(spc[-1][1]) == offset:
+            spc[-1] = spc[-1][0], spc[-1][1]+bytes([byte])
+        else:
+            spc.append((offset, bytes([byte])))
+    if len(cpu)+len(spc) > 8192 or sum(len(b) for _, _, b in cpu)+sum(len(b) for _, b in spc) > 16*1024*1024:
+        raise ValueError('static writable-code preparation budget exceeded')
+    report = dict(method='static-input-analysis', complete=False, constant_write_variants=len(writes),
+                  block_copies=copies, spc_uploads=streams,
+                  spc_port_write_variants=len(spc_literals),
+                  limitation='Unknown computed writes, decompression and indirect code sources are not proven complete.')
+    return cpu, spc, report
+
+
+def game_boy_writes(media):
+    """Literal SM83 writes to original GB WRAM/HRAM, prepared from cartridge bytes."""
+    writes = set()
+    for role in ('gb-rom', 'gb-boot'):
+        if role not in media:
+            continue
+        data = media[role][1]
+        for start, first in enumerate(data):
+            if first not in (0x3e, 0x21):
+                continue
+            p, a, hl = start, None, None
+            for _ in range(48):
+                if p >= len(data):
+                    break
+                op = data[p]; p += 1
+                if op in (0x3e, 0x36, 0xe0):
+                    if p >= len(data):
+                        break
+                    v = data[p]; p += 1
+                    if op == 0x3e:
+                        a = v; continue
+                    target = 0xff00+v if op == 0xe0 else hl
+                    byte = a if op == 0xe0 else v
+                elif op in (0xea, 0x21):
+                    if p+2 > len(data):
+                        break
+                    target = int.from_bytes(data[p:p+2], 'little'); p += 2
+                    if op == 0x21:
+                        hl = target; continue
+                    byte = a
+                elif op in (0x77, 0x22, 0x32):
+                    target, byte = hl, a
+                    if hl is not None:
+                        hl = (hl+(1 if op == 0x22 else -1 if op == 0x32 else 0)) & 65535
+                elif op == 0xaf:  # XOR A always produces zero.
+                    a = 0; continue
+                else:
+                    break
+                if target is None or byte is None:
+                    continue
+                if 0xff80 <= target < 0xffff:
+                    writes.add((14, target & 127, byte))
+                elif 0xc000 <= target < 0xe000:
+                    writes.add((13, target-0xc000, byte))
+    return [(kind, offset, bytes([byte])) for kind, offset, byte in sorted(writes)]

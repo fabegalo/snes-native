@@ -71,7 +71,8 @@ def inspect(path):
                 sram_bytes=ram, battery_backed=(kind == 2 if kind in (0, 1, 2) else None), reset_vector=reset, header_checksum=checksum,
                 executable_profile=chip == 'none' and region in ('NTSC-J', 'NTSC-U', 'PAL'),
                 compatibility='identified; execution unqualified')
-    return info, rom
+    from family import identify
+    return identify(info), rom
 
 
 def boards(mapping, ram, rom_size):

@@ -23,6 +23,11 @@ See the dated evidence for actual execution results. Imported, compiled, rendere
 and playable are separate states. No commercial game is certified playable.
 No game, firmware, saved RAM or translation of proprietary software is distributed.
 
+The maintainer's local Windows x64 tests of **Super Mario World (USA)** and
+**Donkey Kong Country (USA, Rev 2)** reported good presentation, working audible
+sound and controls. Full campaigns, in-game save/reload and hardware fidelity
+remain unqualified. See the [session evidence](docs/evidence.md).
+
 ![Gothicvania running from its original homebrew cartridge through native operations](docs/gothicvania-native.png)
 
 Actual Windows x64 native-session output: original Gothicvania v1.0.0, entered through
@@ -47,11 +52,15 @@ python scripts/snes.py prepare "content/roms/snes/your-game.sfc"
 python scripts/snes.py play "content/roms/snes/your-game.sfc"
 ```
 
-`prepare` performs the offline C++ generation and native compilation. `play`
-finishes preparation before starting the machine, reusing a matching cache.
-The running machine never invokes a compiler. An **AOT_MISS exits with code 3**;
-run preparation again to incorporate the stopped RAM image, then start a new
-session. This does not guarantee coverage of future writable-code variants.
+`prepare` performs the offline C++ generation and native compilation. It also
+analyzes the original inputs for constant RAM writes, bounded code-generation
+loops, constant ROM-to-RAM block moves, SM83 literal writes, SPC700 upload
+streams and audio-port transfer routines. These variants are compiled before the first session;
+they do not require earlier gameplay captures. `play` reuses a matching cache.
+The running machine never invokes a compiler. `preparation.json` records the
+analysis and explicitly marks whole-game completeness as unproven. An unknown
+variant still produces **AOT_MISS (exit 3)** rather than a hidden execution fallback.
+Legacy RAM captures remain optional additional inputs for diagnosed cases.
 There is no instruction-interpreter or JIT fallback for the main CPU or SPC700.
 
 Place your own authorized files here (create the directories after cloning):

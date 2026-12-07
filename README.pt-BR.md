@@ -23,6 +23,11 @@ Consulte as evidências datadas. Importado, compilado, renderizando e jogável s
 estados diferentes. Nenhum jogo comercial está certificado como jogável.
 Não distribuímos jogos, firmware, RAM capturada ou traduções de software proprietário.
 
+Nos testes locais em Windows x64, o mantenedor relatou boa apresentação, som
+audível e controles funcionando em **Super Mario World (USA)** e
+**Donkey Kong Country (USA, Rev 2)**. Campanhas completas, save/load pelo próprio
+jogo e fidelidade ao hardware continuam sem certificação. Veja as [evidências](docs/evidence.md).
+
 ![Gothicvania executando pelo código original do cartucho homebrew recompilado](docs/gothicvania-native.png)
 
 Saída real de sessão nativa Windows x64: Gothicvania v1.0.0, iniciado por eventos
@@ -47,10 +52,15 @@ python scripts/snes.py prepare "content/roms/snes/seu-jogo.sfc"
 python scripts/snes.py play "content/roms/snes/seu-jogo.sfc"
 ```
 
-`prepare` gera C++ e compila a máquina antes da sessão. `play` conclui essa preparação
-e reutiliza um cache válido antes de iniciar. Durante a execução, a máquina não chama
-compilador. **AOT_MISS encerra com código 3**: prepare novamente para incluir a imagem
-de RAM capturada e inicie outra sessão. Isso não garante cobertura de variantes futuras.
+`prepare` gera C++ e compila a máquina antes da sessão. Também analisa os arquivos
+originais para antecipar escritas constantes na RAM, laços de geração de código,
+cópias constantes de ROM para RAM, escritas literais do SM83, blocos e rotinas de
+transferência ao SPC700. Essas variantes são compiladas antes da primeira execução, sem depender
+de capturas obtidas ao jogar. `play` reutiliza um cache válido.
+Durante a execução, a máquina não chama compilador. `preparation.json` registra
+a análise e informa que a cobertura integral do jogo ainda não está comprovada.
+Uma variante desconhecida continua causando **AOT_MISS (código 3)**, sem fallback
+oculto. Capturas antigas de RAM são entradas adicionais opcionais para diagnóstico.
 Não há fallback interpretado nem JIT para a CPU principal ou o SPC700.
 
 Coloque seus arquivos originais autorizados nestes locais (crie as pastas após clonar):

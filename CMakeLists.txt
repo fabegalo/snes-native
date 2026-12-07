@@ -7,13 +7,13 @@ find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 set(ARES "${CMAKE_CURRENT_SOURCE_DIR}/external/ares")
 set(ADAPT "${CMAKE_CURRENT_BINARY_DIR}/adapted")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  scripts/adapt.py deps.lock.json)
+  scripts/adapt.py scripts/family_adapt.py deps.lock.json)
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/adapt.py"
   "${ADAPT}" COMMAND_ERROR_IS_FATAL ANY)
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}/src")
 include_directories(SYSTEM "${ADAPT}"
   "${ARES}" "${ARES}/ares" "${ARES}/nall" "${ARES}/thirdparty")
-add_compile_definitions(PROFILE_ACCURACY NOMINMAX _CRT_SECURE_NO_WARNINGS)
+add_compile_definitions(PROFILE_ACCURACY CORE_GB NOMINMAX _CRT_SECURE_NO_WARNINGS)
 if(MSVC)
   add_compile_options(/EHsc /bigobj /W1)
 endif()
@@ -24,14 +24,19 @@ add_library(snn-hardware STATIC "${ARES}/nall/nall/nall.cpp"
   "${ADAPT}/ares.cpp" "${ARES}/ares/ares/memory/fixed-allocator.cpp"
   "${ARES}/libco/libco.c" "${ARES}/thirdparty/qon/qon.cpp"
   "${ADAPT}/cpu.cpp" "${ADAPT}/smp.cpp" "${ADAPT}/cartridge.cpp"
-  "${ADAPT}/memory.cpp" "${ADAPT}/wdc65816.cpp" "${ADAPT}/spc700.cpp")
-foreach(part system controller dsp ppu ppu-performance expansion slot coprocessor)
+  "${ADAPT}/memory.cpp" "${ADAPT}/wdc65816.cpp" "${ADAPT}/spc700.cpp"
+  "${ADAPT}/coprocessor.cpp" "${ADAPT}/slot.cpp" "${ADAPT}/gb-cpu.cpp" "${ADAPT}/gb-cartridge.cpp" "${ADAPT}/sm83.cpp")
+foreach(part system controller dsp ppu ppu-performance expansion)
   if(part STREQUAL "ppu-performance")
     target_sources(snn-hardware PRIVATE "${ARES}/ares/sfc/${part}/ppu.cpp")
   else()
     target_sources(snn-hardware PRIVATE "${ARES}/ares/sfc/${part}/${part}.cpp")
   endif()
 endforeach()
+foreach(part system bus ppu apu)
+  target_sources(snn-hardware PRIVATE "${ARES}/ares/gb/${part}/${part}.cpp")
+endforeach()
+target_sources(snn-hardware PRIVATE "${ARES}/ares/component/eeprom/m93lcx6/m93lcx6.cpp")
 foreach(part arm7tdmi gsu hg51b upd96050)
   target_sources(snn-hardware PRIVATE "${ARES}/ares/component/processor/${part}/${part}.cpp")
 endforeach()
@@ -40,15 +45,15 @@ if(WIN32)
 endif()
 if(SNN_PREPARED)
   file(TO_CMAKE_PATH "${SNN_PREPARED}" SNN_PREPARED)
-  foreach(file cpu-guest.cpp spc-guest.cpp)
+  foreach(file cpu-guest.cpp spc-guest.cpp gb-guest.cpp)
     if(NOT EXISTS "${SNN_PREPARED}/${file}")
       message(FATAL_ERROR "Run scripts/snes.py prepare first")
     endif()
     configure_file("${SNN_PREPARED}/${file}" "${CMAKE_CURRENT_BINARY_DIR}/guest/${file}" COPYONLY)
   endforeach()
-  add_executable(snn-machine src/session.cpp src/host_windows.cpp
+  add_executable(snn-machine src/session.cpp src/native.cpp src/host_windows.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/guest/cpu-guest.cpp"
-    "${CMAKE_CURRENT_BINARY_DIR}/guest/spc-guest.cpp")
+    "${CMAKE_CURRENT_BINARY_DIR}/guest/spc-guest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/guest/gb-guest.cpp")
   target_link_libraries(snn-machine PRIVATE snn-hardware)
   if(WIN32)
     target_link_libraries(snn-machine PRIVATE user32 gdi32 winmm xinput9_1_0)
@@ -64,3 +69,7 @@ if(NOT SNN_LAUNCHER STREQUAL "OFF")
 endif()
 add_test(NAME content-and-aot-contracts COMMAND "${Python3_EXECUTABLE}"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts.py")
+add_test(NAME adapter-and-media-contracts COMMAND "${Python3_EXECUTABLE}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/family_contracts.py")
+add_test(NAME static-writable-code-contracts COMMAND "${Python3_EXECUTABLE}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/ram_aot_contracts.py")

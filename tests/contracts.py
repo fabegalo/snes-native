@@ -66,7 +66,7 @@ class Contracts(unittest.TestCase):
             generate(meta, rom, bytes(64), capture, out)
             code = (out / 'cpu-guest.cpp').read_text()
             self.assertIn(meta['sha256'], code)
-            self.assertIn('nativeROMOffset(pc)', code)
+            self.assertIn('snn::cpu_address(pc)', code)
             self.assertIn('cpu.nativeFetch()!=e->byte', code)
             self.assertNotIn('switch(', code)
             self.assertNotIn('instruction();', code)
@@ -93,12 +93,12 @@ class Contracts(unittest.TestCase):
             self.assertEqual(meta['region'], 'NTSC-ROC')
             self.assertFalse(meta['executable_profile'])
             self.assertFalse(meta['battery_backed'])
-            b = cartridge()
+            b = cartridge() + bytes(262144 - 32768)
             b[:len(b'BANDAI SFC-ADX')] = b'BANDAI SFC-ADX'
             p.write_bytes(b)
             meta, _ = inspect(p)
             self.assertEqual(meta['coprocessor'], 'Sufami Turbo')
-            self.assertFalse(meta['executable_profile'])
+            self.assertTrue(meta['executable_profile'])
 
 
 if __name__ == '__main__':

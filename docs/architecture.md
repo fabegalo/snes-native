@@ -52,12 +52,32 @@ execution; their upstream source being linked for the shared device definitions
 is not an enabled fallback or an AOT support claim.
 
 SPC700 IPL operations bind to its separately hashed 64-byte image and address.
-WRAM/APURAM code needs observed, hash-identified images prepared offline. A missing
-entry stops with exit 3 and records a bounded image; only a later preparation can
-add native operations. Variants are guarded by mapped address and expected opcode;
-operand values are intentionally dynamic. Executing I/O, SRAM or other unprepared
-executable mappings is an explicit miss. This conservative coverage strategy can
-require many stops for self-modifying code and is not a completeness proof.
+`scripts/ram_aot.py` now derives writable-code candidates directly from the hashed
+original inputs, before execution. It tracks constant 65C816 registers and operand
+widths, binary arithmetic and known branch conditions, indexed writes and bounded
+generation loops, and constant MVN/MVP copies with supported ROM wiring. It tracks
+known direct-page pointer/length cells, indexed and indirect ROM reads, small
+uploader call chains, and constant data/destination writes to the SNES audio ports.
+I/O acknowledgement loops have an analysis-only fall-through summary; no hardware
+acknowledgement, upload or state is fabricated in the native machine. It also
+recognizes bounded, terminated SPC700 upload streams and literal SM83 WRAM/HRAM
+writes. Sparse native bindings retain the physical destination and expected byte;
+holes in an upload are never filled with invented instructions. All propagation
+and instruction decoding for this analysis happen offline, without starting a
+discovery game session or writing originals.
+
+Candidate analysis is conservative: ROM data may resemble an upload or instruction
+sequence. Such over-approximations only add guarded address/byte variants. They do
+not change any bus write, CPU state, timing or actual upload. This is not full
+control-flow or decompression analysis. Unknown loads end constant propagation;
+loops, calls, analysis steps, variants and aggregate output have explicit budgets. `preparation.json`
+therefore records `complete: false`; no whole-game coverage proof is claimed.
+
+Observed hash-identified RAM images remain optional additional offline inputs.
+A genuinely missing entry still stops with exit 3 and records a bounded image.
+Only a later offline build can add operations. Variants remain guarded by mapped
+address and expected opcode, while operands are dynamic bus reads. There is no
+generic opcode-indexed dispatcher for unprepared RAM or interpreter/JIT fallback.
 
 Cache identity includes source/payload revision, region, IPL, capture hashes,
 generator/runtime source, dependency lock, compiler identity, host architecture

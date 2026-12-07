@@ -94,6 +94,10 @@ def adapt(out):
         source = replace_once(read(origin), old, new)
         if part == 'smp':
             source = replace_once(source, '#include "memory.cpp"', '#include "memory.cpp"\nauto SMP::nativePeek(n16 a) -> n8 { return readRAM(a); }')
+        else:
+            for mapping in ('"00-3f,80-bf:0000-1fff", 0x2000', '"7e-7f:0000-ffff", 0x20000'):
+                source = replace_once(source, f'  bus.map(reader, writer, {mapping});',
+                    f'  bus.nativeKind[bus.map(reader, writer, {mapping})] = snn::WRAM;')
         put(part + '.cpp', '#include "aot.hpp"\n' + includes(source, f'ares/sfc/{part}'), origin)
     origin = 'ares/sfc/smp/smp.hpp'
     put('sfc/smp/smp.hpp', replace_once(read(origin), 'struct SMP : SPC700, Thread {',
@@ -101,20 +105,35 @@ def adapt(out):
         '  auto nativePeek(n16 address) -> n8;'), origin)
     origin = 'ares/sfc/memory/memory.hpp'
     put('sfc/memory/memory.hpp', includes(replace_once(read(origin), 'struct Bus {',
-        'struct Bus {\n  bool nativeROM[256] = {};\n'
-        '  int nativeROMOffset(n24 a) const { return nativeROM[lookup[a]] ? int(target[a]) : -1; }'), 'ares/sfc/memory'), origin)
+        'struct Bus {\n  unsigned nativeKind[256] = {};\n'
+        '  snn::CodeAddress nativeCode(n24 a) const { return {nativeKind[lookup[a]], unsigned(target[a])}; }'), 'ares/sfc/memory'), origin)
     origin = 'ares/sfc/memory/memory.cpp'
-    put('memory.cpp', includes(replace_once(read(origin), '    counter[id] = 0;',
-        '    counter[id] = 0;\n    nativeROM[id] = false;'), 'ares/sfc/memory'), origin)
+    source = replace_once(read(origin), '    counter[id] = 0;', '    counter[id] = 0;\n    nativeKind[id] = snn::Unknown;')
+    source = replace_once(source, '  reader[id] = read;', '  nativeKind[id] = snn::Unknown;\n  reader[id] = read;')
+    put('memory.cpp', includes(source, 'ares/sfc/memory'), origin)
     origin = 'ares/sfc/cartridge/load.cpp'
-    put('cartridge-load.inc', replace_once(read(origin), 'for(auto leaf : node.find("map")) loadMap(leaf, rom);',
-        'for(auto leaf : node.find("map")) bus.nativeROM[loadMap(leaf, rom)] = true;'), origin)
+    source = replace_once(read(origin), 'for(auto leaf : node.find("map")) loadMap(leaf, rom);',
+        'for(auto leaf : node.find("map")) bus.nativeKind[loadMap(leaf, rom)] = snn::CartROM;')
+    source = replace_once(source, 'for(auto leaf : node.find("map")) loadMap(leaf, ram);',
+        'for(auto leaf : node.find("map")) bus.nativeKind[loadMap(leaf, ram)] = snn::CartRAM;')
+    source = replace_once(source, 'loadMap(map, std::bind_front(&MCC::mcuRead, &mcc), std::bind_front(&MCC::mcuWrite, &mcc));',
+        'bus.nativeKind[loadMap(map, std::bind_front(&MCC::mcuRead, &mcc), std::bind_front(&MCC::mcuWrite, &mcc))] = snn::MCC;')
+    for slot, kind in [('A', 'SlotA'), ('B', 'SlotB')]:
+        # The pinned upstream accidentally routes slot B's RAM through its ROM callbacks.
+        if slot == 'B':
+            bad = 'for(auto map : node.find("ram/map")) {\n    loadMap(map, std::bind_front(&SufamiTurboCartridge::readROM, &sufamiturboB), std::bind_front(&SufamiTurboCartridge::writeROM, &sufamiturboB));'
+            good = bad.replace('readROM', 'readRAM').replace('writeROM', 'writeRAM')
+            source = replace_once(source, bad, good)
+        for memory in ('ROM', 'RAM'):
+            old = f'loadMap(map, std::bind_front(&SufamiTurboCartridge::read{memory}, &sufamiturbo{slot}), std::bind_front(&SufamiTurboCartridge::write{memory}, &sufamiturbo{slot}));'
+            source = replace_once(source, old, 'bus.nativeKind[' + old[:-1] + f'] = snn::{kind}{memory};')
+    put('cartridge-load.inc', source, origin)
     origin = 'ares/sfc/cartridge/cartridge.cpp'
     source = includes(read(origin), 'ares/sfc/cartridge')
     source = source.replace((ARES / 'ares/sfc/cartridge/load.cpp').as_posix(), (out / 'cartridge-load.inc').as_posix())
     put('cartridge.cpp', source, origin)
     origin = 'ares/ares/ares.hpp'
-    put('ares/ares.hpp', replace_once(read(origin), 'static constexpr bool Threaded = true',
+    put('ares/ares.hpp', '#include "native.hpp"\n' + replace_once(read(origin), 'static constexpr bool Threaded = true',
                                     'static constexpr bool Threaded = false'), origin)
     origin = 'ares/ares/ares.cpp.in'
     source = replace_once(read(origin), '#include <ares/resource/resource.cpp>', '')
@@ -131,6 +150,8 @@ def adapt(out):
         resources += f'inline const unsigned char Crosshair{color}[]={{' + ','.join(map(str, data)) + '};\n'
         receipts[path] = dict(input=path, input_sha256=hashlib.sha256(data).hexdigest())
     put('ares/resource/resource.hpp', resources + '}\n', 'ares/ares/resource/resource.bml')
+    from family_adapt import adapt_family
+    adapt_family(read, put, includes, replace_once, out, ARES)
     (out / 'adaptation.json').write_text(json.dumps(receipts, indent=2) + '\n', encoding='utf-8')
 
 

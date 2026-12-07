@@ -1,0 +1,118 @@
+"""Adapter identity, original media bounds and offline secondary-code guards."""
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from content import inspect, sha
+from family import board_text, game_boy, sufami, media_for
+from codegen import generate
+from contracts import cartridge
+
+
+class FamilyContracts(unittest.TestCase):
+    def test_bs_x_uses_actual_mcc_wiring(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'bsx.sfc'
+            b = cartridge(kind=0xe5)
+            b[0x7fb2:0x7fb6] = b'ZBSJ'
+            b[0x7fda] = 0x33
+            p.write_bytes(b)
+            info, _ = inspect(p)
+            self.assertEqual(info['profile'], 'bsx')
+            self.assertEqual(info['sram_bytes'], 32768)
+            self.assertTrue(info['battery_backed'])
+            self.assertIn('processor identifier=MCC', board_text(info))
+            self.assertIn('10-17:5000-5fff mask=0xf000', board_text(info))
+
+    def test_sgb1_and_sgb2_are_distinct(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'sgb.sfc'
+            b = cartridge(kind=0xe3)
+            p.write_bytes(b)
+            first, _ = inspect(p)
+            b[0x7fb2:0x7fb6] = b'042J'
+            b[0x7fda] = 0x33
+            p.write_bytes(b)
+            second, _ = inspect(p)
+            self.assertEqual((first['profile'], second['profile']), ('sgb1', 'sgb2'))
+            with self.assertRaisesRegex(ValueError, 'SGB needs'):
+                media_for(second, SimpleNamespace())
+
+    def test_game_boy_color_only_and_unknown_mappers_are_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'gb.gb'
+            b = bytearray(32768)
+            b[0x143] = 0xc0
+            p.write_bytes(b)
+            with self.assertRaisesRegex(ValueError, 'CGB-only'):
+                game_boy(p)
+            b[0x143] = 0
+            b[0x147] = 0xff
+            b[0x14d] = (-sum(b[0x134:0x14d])-25)&255
+            p.write_bytes(b)
+            with self.assertRaisesRegex(ValueError, 'mapper'):
+                game_boy(p)
+
+    def test_combined_sufami_backup_is_normalized_read_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'backup.fig'
+            base = bytearray(262144)
+            base[:14] = b'BANDAI SFC-ADX'
+            base[0x10:0x1e] = b'SFC-ADX BACKUP'
+            game = bytearray(131072)
+            game[:14] = b'BANDAI SFC-ADX'
+            game[0x36] = 1
+            game[0x37] = 1
+            original = bytes(512) + bytes(base) * 4 + game
+            p.write_bytes(original)
+            meta, data = sufami(p)
+            self.assertEqual(meta['payload_offset'], 1049088)
+            self.assertEqual(meta['sha256'], sha(game))
+            self.assertEqual(meta['source_sha256'], sha(original))
+            self.assertEqual(meta['embedded_base_sha256'], sha(base))
+            self.assertEqual(meta['ram_bytes'], 2048)
+            self.assertEqual(data, game)
+            self.assertEqual(p.read_bytes(), original)
+            args = SimpleNamespace(slot_a=p)
+            with self.assertRaisesRegex(ValueError, 'different adapter'):
+                media_for({'profile': 'sufami-turbo', 'sha256': '0' * 64}, args)
+
+    def test_secondary_rom_and_cb_are_bound_offline(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            p = root / 'cart.sfc'
+            p.write_bytes(cartridge())
+            info, rom = inspect(p)
+            gb = bytes([0xcb, 0x7c]) * 16384
+            meta = dict(sha256=sha(gb), source_sha256=sha(gb), bytes=len(gb), payload_offset=0, mapper='Linear', ram_bytes=0, battery=False)
+            boot = bytes(256)
+            boot_meta = dict(sha256=sha(boot), source_sha256=sha(boot), bytes=256, payload_offset=0)
+            generate(info, rom, bytes(64), root / 'captures', root / 'out', {'gb-rom': (meta, gb), 'gb-boot': (boot_meta, boot)})
+            code = (root / 'out/gb-guest.cpp').read_text()
+            self.assertIn('SM83::native_cb_7c', code)
+            self.assertIn('snn::gb_address(pc)', code)
+            self.assertIn('sm83-fetch-guard', code)
+            self.assertNotIn('instructionCB()', code)
+            self.assertNotIn('switch(', code)
+
+    def test_flash_requires_real_explicit_identity(self):
+        with tempfile.TemporaryDirectory() as d:
+            pack, metadata = Path(d) / 'pack.bs', Path(d) / 'flash.bml'
+            pack.write_bytes(bytes(1048576))
+            info = dict(profile='bsx')
+            with self.assertRaisesRegex(ValueError, 'original chip identity'):
+                media_for(info, SimpleNamespace(bs_flash=pack))
+            metadata.write_text('flash\n  vendor: 0xb0\n  device: 0x66a8\n  serial: 0x123456\n')
+            media = media_for(info, SimpleNamespace(bs_flash=pack, bs_flash_info=metadata))
+            self.assertIn('bs-flash-info', media)
+            metadata.write_text('wrong-root\n  vendor: 0xb0\n  device: 0x66a8\n  serial: 0x123456\n')
+            with self.assertRaisesRegex(ValueError, 'single flash root'):
+                media_for(info, SimpleNamespace(bs_flash=pack, bs_flash_info=metadata))
+
+
+if __name__ == '__main__':
+    unittest.main()
