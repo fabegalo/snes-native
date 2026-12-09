@@ -80,6 +80,11 @@ class FamilyContracts(unittest.TestCase):
             args = SimpleNamespace(slot_a=p)
             with self.assertRaisesRegex(ValueError, 'different adapter'):
                 media_for({'profile': 'sufami-turbo', 'sha256': '0' * 64}, args)
+            # Saves are keyed by media identity; one battery image in both slots would share a file.
+            info = {'profile': 'sufami-turbo', 'sha256': sha(base)}
+            with self.assertRaisesRegex(ValueError, 'both Sufami Turbo slots'):
+                media_for(info, SimpleNamespace(slot_a=p, slot_b=p))
+            self.assertEqual(set(media_for(info, SimpleNamespace(slot_a=p))), {'slot-a'})
 
     def test_secondary_rom_and_cb_are_bound_offline(self):
         with tempfile.TemporaryDirectory() as d:

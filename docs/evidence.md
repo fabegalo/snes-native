@@ -177,6 +177,17 @@ after its own file creation (2,700 frames of recorded Start/A input) and a
 the game, which is not a progression save. A 20,000-frame randomized Donkey Kong
 Country run finished without a miss, but stayed in the attract sequence.
 
+Longer cold-prepared sessions with deliberate recorded input, no miss in any:
+
+| Original cartridge | Result |
+| --- | --- |
+| Donkey Kong Country Rev 2, 9,000 frames | File select, first level (Jungle Hijinx) played with Diddy and Donkey Kong, lives lost, original Game Over back to file select; 127,287,550 native 65C816 and 43,880,535 SPC700 operations; 5,931,965 nonzero of 7,188,098 sample frames; 14,241 pressed polls |
+| Donkey Kong Country 2 Rev 1, 9,000 frames | First level (Pirate Panic) played; 91,938,876 native 65C816 and 43,739,439 SPC700 operations; 6,010,547 nonzero of 7,188,098 sample frames. The game initialized SRAM (SHA-256 `fea299bd…`); a new process with it showed three empty files, so this is not a progression save |
+| Sufami STBIOS, Sailor Moon cartridge in slot A and slot B, 3,600 frames | Same menu input reached the slot-A game's match; counters differ from the slot-A-only run by 39 CPU operations. Slot-B content execution is not shown. The cartridge has no RAM |
+
+The same battery-backed Sufami image in both slots is now refused: media saves
+are keyed by media identity, so both slots would share one file.
+
 `python tests/family_smoke.py all` passed: SGB1, SGB2, BS-X and Sufami Turbo owned
 fixtures each completed 90 frames without a block; the SGB fixtures retired
 541,565 and 528,816 SM83 operations with 71,805 nonzero sample frames. These are

@@ -169,4 +169,7 @@ def media_for(info, args):
             meta, data = read_media(path, size, size)
             meta.update(ram_bytes=len(data) if role == 'bs-flash' else 0, battery=role == 'bs-flash')
         media[role] = (meta, data)
+    a, b = media.get('slot-a', ({},))[0], media.get('slot-b', ({},))[0]
+    if a.get('battery') and a.get('sha256') == b.get('sha256'):
+        raise ValueError('the same battery-backed cartridge image in both Sufami Turbo slots would share one save file')
     return media
