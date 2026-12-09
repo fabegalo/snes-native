@@ -42,7 +42,7 @@ def cartridge(path):
     info, _ = inspect(path)
     profile = info.get('profile', 'cartridge')
     status, reason = 'ready', None
-    if profile != 'cartridge':
+    if profile != 'cartridge' and not info['executable_profile']:
         status, reason = 'unsupported', dict(code='adapter', arg=info['coprocessor'])
     elif not info['executable_profile']:
         if info['coprocessor'] != 'none':
@@ -74,7 +74,8 @@ def cartridge(path):
         details.append(dict(label='File SHA-256', value=info['source_sha256'], mono=True))
     if profile != 'cartridge':
         details.insert(4, dict(label='Profile', value=profile))
-    return dict(kind='game', system='snes', title=display_title(path), headerTitle=info['title'],
+    # role carries the adapter profile; the launcher offers that profile's media slots.
+    return dict(kind='game', role=profile, system='snes', title=display_title(path), headerTitle=info['title'],
                 region=info['region'], status=status, reason=reason, sha256=info['sha256'],
                 badges=badges, details=details)
 

@@ -79,12 +79,39 @@ QVariantList firmware_slots(const QVector<Entry>& entries, const QVariantMap& ac
     }};
 }
 
+QVariantList media_roles(const QString& profile) {
+    const auto slot = [](const char* role, const char* title, bool required) {
+        return QVariantMap{{QStringLiteral("role"), QString::fromLatin1(role)},
+                           {QStringLiteral("title"), QString::fromLatin1(title)},
+                           {QStringLiteral("required"), required}};
+    };
+    if (profile == QLatin1String("sgb1") || profile == QLatin1String("sgb2"))
+        return {slot("gb-rom", "Game Boy cartridge", true), slot("gb-boot", "SGB boot ROM (256 bytes)", true)};
+    if (profile == QLatin1String("bsx"))
+        return {slot("bs-memory", "BS Memory pack (mask ROM)", false), slot("bs-flash", "BS Memory pack (flash)", false),
+                slot("bs-flash-info", "Flash chip identity", false)};
+    if (profile == QLatin1String("sufami-turbo"))
+        return {slot("slot-a", "Slot A cartridge", false), slot("slot-b", "Slot B cartridge", false)};
+    return {};
+}
+
 Command command(const Entry& entry, const QString& mode, const QVector<Entry>& entries, const QVariantMap& active,
-                const QJsonObject&, const QString& root) {
+                const QJsonObject& settings, const QString& root) {
     if (entry.kind != QLatin1String("game") || !entry.ready()) return {{}, QStringLiteral("This cartridge cannot be prepared")};
     const Entry* ipl = active_firmware(entries, active, QStringLiteral("spc700-ipl"));
     if (!ipl) return {{}, QStringLiteral("Add the SPC700 IPL on the Firmware page first")};
-    return {{QDir(root).filePath(QStringLiteral("scripts/snes.py")), mode, entry.path, QStringLiteral("--ipl"), ipl->path}, {}};
+    QStringList arguments{QDir(root).filePath(QStringLiteral("scripts/snes.py")), mode, entry.path, QStringLiteral("--ipl"), ipl->path};
+    // Media compatibility is validated by the CLI (scripts/family.py); only presence is checked here.
+    const auto chosen = settings.value(QStringLiteral("media")).toObject().value(entry.id).toObject();
+    for (const auto& value : media_roles(entry.role)) {
+        const auto slot = value.toMap();
+        const QString role = slot.value(QStringLiteral("role")).toString();
+        const QString path = chosen.value(role).toString();
+        if (!path.isEmpty()) arguments << QStringLiteral("--") + role << path;
+        else if (slot.value(QStringLiteral("required")).toBool())
+            return {{}, QStringLiteral("Select the Game Boy cartridge and the SGB boot ROM for this adapter")};
+    }
+    return {arguments, {}};
 }
 
 QString initial_stage(const QString& mode) {

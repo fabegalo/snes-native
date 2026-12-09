@@ -93,7 +93,7 @@ These profiles are experimental. Owned fixtures exercise their wiring, and the o
 Sufami Turbo BIOS has run with a supplied cartridge, and the original BS-X cartridge
 reached its own town and kept its player registration across sessions, without a
 memory pack (see the evidence). Broadcast content, an original SGB boot and full
-adapter behavior are not certified. The desktop launcher does not yet pass these options.
+adapter behavior are not certified. The desktop launcher passes these options (below).
 
 For a bounded headless session:
 
@@ -129,6 +129,9 @@ It links no hardware or AOT code and does not imitate a console menu.
   region come from the same importer the CLI uses. A PNG/JPEG/WebP with the same
   basename, beside the file or in a `covers/` folder, replaces the generated cartridge art.
 - **Firmware** selects the 64-byte SPC700 IPL passed to the CLI with `--ipl`.
+- **Adapter media**: for an SGB, BS-X or Sufami Turbo cartridge, the game panel references
+  its media (Game Boy cartridge and SGB boot ROM, BS Memory pack, slot A/B cartridges) and
+  passes them as the CLI options above; the CLI validates them and reports refusals.
 - **Prepare / Play** run `snes.py prepare|play`, showing the CLI's stages and output.
   An AOT_MISS stop is reported as such. Play needs Windows x64.
 - The library and settings live in `.local/launcher/`. Removing an entry never deletes files.

@@ -20,6 +20,10 @@ assert ready['region'] == 'NTSC-U' and 'LoROM' in ready['badges'], ready
 chip = records['Launcher Coprocessor Test (USA).sfc']
 assert chip['ok'] and chip['status'] == 'unsupported', chip
 assert chip['reason'] == {'code': 'coprocessor', 'arg': 'Super FX'}, chip
+for name, profile in [('Launcher SGB Test (Japan).sfc', 'sgb1'), ('Launcher Sufami Test (Japan).sfc', 'sufami-turbo')]:
+    adapter = records[name]
+    assert adapter['ok'] and adapter['status'] == 'ready' and adapter['role'] == profile, adapter
+assert ready['role'] == 'cartridge', ready
 ipl = records['ipl.rom']
 assert ipl['ok'] and ipl['kind'] == 'firmware' and ipl['role'] == 'spc700-ipl', ipl
 assert not records['notes.txt']['ok'] and not records['missing.sfc']['ok']

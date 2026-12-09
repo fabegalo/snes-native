@@ -99,15 +99,15 @@ if(Python3_FOUND)
   add_test(NAME launcher-probe COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/probe_test.py" "${LAUNCHER_TEST_DIR}/content")
   add_test(NAME launcher-ui-import COMMAND snes-native --automate --data-dir "${LAUNCHER_TEST_DIR}/data"
-    --python "${Python3_EXECUTABLE}" --import "${LAUNCHER_TEST_DIR}/content" --expect-entries 3 --expect-ready 2)
+    --python "${Python3_EXECUTABLE}" --import "${LAUNCHER_TEST_DIR}/content" --expect-entries 5 --expect-ready 4)
   add_test(NAME launcher-ui-restore COMMAND snes-native --automate --data-dir "${LAUNCHER_TEST_DIR}/data"
-    --python "${Python3_EXECUTABLE}" --expect-entries 3 --expect-ready 2)
+    --python "${Python3_EXECUTABLE}" --expect-entries 5 --expect-ready 4)
   set_tests_properties(launcher-fixtures PROPERTIES FIXTURES_SETUP launcher_content)
   set_tests_properties(launcher-probe PROPERTIES FIXTURES_REQUIRED launcher_content)
   set_tests_properties(launcher-ui-import PROPERTIES FIXTURES_REQUIRED launcher_content FIXTURES_SETUP launcher_library
     PASS_REGULAR_EXPRESSION "automation: passed" FAIL_REGULAR_EXPRESSION "automation: FAIL")
   set_tests_properties(launcher-ui-restore PROPERTIES FIXTURES_REQUIRED "launcher_content;launcher_library"
-    PASS_REGULAR_EXPRESSION "automation: loaded 3 entries.*automation: passed" FAIL_REGULAR_EXPRESSION "automation: FAIL")
+    PASS_REGULAR_EXPRESSION "automation: loaded 5 entries.*automation: passed" FAIL_REGULAR_EXPRESSION "automation: FAIL")
   set(LAUNCHER_TEST_ENV "QT_QPA_PLATFORM=offscreen" "QT_QUICK_BACKEND=software")
   if(WIN32)
     get_target_property(LAUNCHER_QT_CORE Qt6::Core IMPORTED_LOCATION_RELEASE)

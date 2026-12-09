@@ -175,6 +175,26 @@ void Automation::finish() {
             fail(QStringLiteral("expected %1 persisted entries").arg(options_.expect_entries));
         if (options_.expect_ready >= 0 && ready != options_.expect_ready)
             fail(QStringLiteral("expected %1 ready entries").arg(options_.expect_ready));
+        // Adapter media slots come from the backend and feed the CLI's --<role> options.
+        for (const auto& value : entries) {
+            const auto o = value.toObject();
+            const QString role = o.value(QStringLiteral("role")).toString(), path = o.value(QStringLiteral("path")).toString();
+            const QString id = entry_id(path);
+            if (role == QLatin1String("sgb1")) {
+                if (launcher_.mediaSlots(id).size() != 2) fail(QStringLiteral("SGB entry lacks its two media slots"));
+                if (launcher_.actions(id).value(QStringLiteral("reason")).toString() !=
+                    QLatin1String("Select the Game Boy cartridge and the SGB boot ROM for this adapter"))
+                    fail(QStringLiteral("SGB entry without media is not explained"));
+            } else if (role == QLatin1String("sufami-turbo")) {
+                launcher_.setMedia(id, QStringLiteral("slot-b"), QUrl::fromLocalFile(path));
+                const auto slots_now = launcher_.mediaSlots(id);
+                if (slots_now.size() != 2 || slots_now.at(1).toMap().value(QStringLiteral("path")).toString().isEmpty())
+                    fail(QStringLiteral("Sufami slot B selection was not kept"));
+                launcher_.clearMedia(id, QStringLiteral("slot-b"));
+                if (!launcher_.mediaSlots(id).at(1).toMap().value(QStringLiteral("path")).toString().isEmpty())
+                    fail(QStringLiteral("Sufami slot B selection was not cleared"));
+            }
+        }
     }
     if (const int warnings = qml_warnings.load(); warnings > 0) fail(QStringLiteral("%1 QML warning(s) reported").arg(warnings));
     out() << (failures_ == 0 ? "automation: passed" : "automation: failed") << Qt::endl;

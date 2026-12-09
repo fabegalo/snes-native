@@ -87,7 +87,7 @@ QtObject {
         switch (code) {
         case "coprocessor": return qsTr("%1 cartridges use hardware the native machine does not implement yet.").arg(arg)
         case "region": return qsTr("Region %1 is not an implemented console profile.").arg(arg)
-        case "adapter": return qsTr("%1 adapter cartridges are started from scripts/snes.py with their media; the launcher does not drive them yet.").arg(arg)
+        case "adapter": return qsTr("This %1 adapter cartridge has a size or region its profile does not accept.").arg(arg)
         }
         return ""
     }

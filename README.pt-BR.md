@@ -93,7 +93,7 @@ Esses perfis são experimentais. Fixtures próprias exercitam a ligação dos co
 BIOS original do Sufami Turbo já rodou com um cartucho fornecido, e o cartucho BS-X original
 chegou à própria cidade e manteve o cadastro do jogador entre sessões, sem memory pack
 (veja as evidências). Conteúdo de transmissão, o boot original de SGB e o comportamento
-completo dos adaptadores não estão certificados. O launcher desktop ainda não repassa essas opções.
+completo dos adaptadores não estão certificados. O launcher desktop repassa essas opções (abaixo).
 
 Para uma sessão limitada sem janela:
 
@@ -129,6 +129,9 @@ Brasil. Não liga código de hardware nem AOT e não imita menu de console.
   aprimoramento e região vêm do mesmo importador da CLI. Um PNG/JPEG/WebP com o mesmo nome,
   ao lado do arquivo ou numa pasta `covers/`, substitui a arte de cartucho gerada.
 - **Firmware** seleciona o IPL de 64 bytes do SPC700 passado à CLI com `--ipl`.
+- **Mídia do adaptador**: para um cartucho SGB, BS-X ou Sufami Turbo, o painel do jogo referencia
+  sua mídia (cartucho de Game Boy e boot ROM do SGB, pack BS Memory, cartuchos dos slots A/B) e
+  a repassa com as opções da CLI acima; a CLI valida e informa as recusas.
 - **Preparar / Jogar** executam `snes.py prepare|play`, mostrando as etapas e a saída da CLI.
   Uma parada AOT_MISS é informada como tal. Jogar exige Windows x64.
 - A biblioteca e as configurações ficam em `.local/launcher/`. Remover uma entrada nunca apaga arquivos.

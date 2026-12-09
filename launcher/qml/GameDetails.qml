@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import NativeLauncher
 import NativeLauncher.Backend
 
@@ -11,6 +12,7 @@ Rectangle {
 
     readonly property var entry: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.entry(entryId) : ({})
     readonly property var actions: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.actions(entryId) : ({})
+    readonly property var mediaSlots: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.mediaSlots(entryId) : []
     readonly property bool thisJob: Launcher.jobVisible && Launcher.jobEntryId === entryId
     property bool editing: false
 
@@ -26,6 +28,13 @@ Rectangle {
         confirmText: qsTr("Remove")
         destructive: true
         onConfirmed: Launcher.removeEntry(panel.entryId)
+    }
+
+    FileDialog {
+        id: mediaDialog
+        property string role: ""
+        title: qsTr("Choose adapter media")
+        onAccepted: Launcher.setMedia(panel.entryId, role, selectedFile)
     }
 
     Flickable {
@@ -190,6 +199,61 @@ Rectangle {
                         }
                     }
                     ProgressLine { Layout.fillWidth: true; visible: Launcher.jobRunning; value: Launcher.jobProgress }
+                }
+            }
+
+            // Adapter media: references passed to scripts/snes.py, which validates them.
+            SectionTitle { text: qsTr("Adapter media"); iconName: "cartridge"; Layout.fillWidth: true; Layout.topMargin: 6; visible: panel.mediaSlots.length > 0 }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                visible: panel.mediaSlots.length > 0
+                Repeater {
+                    model: panel.mediaSlots
+                    RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                Layout.fillWidth: true
+                                text: Theme.tr(modelData.title) + (modelData.required ? " *" : "")
+                                color: Theme.textMuted
+                                font.pixelSize: Theme.captionSize
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.path.length > 0 ? modelData.path : qsTr("Not selected")
+                                color: modelData.missing ? Theme.danger : (modelData.path.length > 0 ? Theme.text : Theme.textFaint)
+                                font.pixelSize: Theme.captionSize + 1
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                        IconButton {
+                            iconName: "folder"
+                            size: 30
+                            tooltip: qsTr("Choose file")
+                            available: !Launcher.jobRunning
+                            onClicked: { mediaDialog.role = modelData.role; mediaDialog.open() }
+                        }
+                        IconButton {
+                            iconName: "x"
+                            size: 30
+                            tooltip: qsTr("Clear")
+                            visible: modelData.path.length > 0
+                            available: !Launcher.jobRunning
+                            onClicked: Launcher.clearMedia(panel.entryId, modelData.role)
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Media files are only read. Compatibility is checked when preparing; Game Boy Color-only cartridges and unknown mappers are refused.")
+                    color: Theme.textFaint
+                    font.pixelSize: Theme.captionSize
+                    wrapMode: Text.WordWrap
                 }
             }
 

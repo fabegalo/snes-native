@@ -150,6 +150,10 @@ public:
     Q_INVOKABLE void renameEntry(const QString& id, const QString& title);
     Q_INVOKABLE QVariantMap entry(const QString& id) const;
     Q_INVOKABLE void setActiveFirmware(const QString& role, const QString& id);
+    // Adapter media for a game: [{role, title, required, path}], passed to the CLI as --<role>.
+    Q_INVOKABLE QVariantList mediaSlots(const QString& id) const;
+    Q_INVOKABLE void setMedia(const QString& id, const QString& role, const QUrl& file);
+    Q_INVOKABLE void clearMedia(const QString& id, const QString& role);
     // {canPrepare, canPlay, reason}: reason explains a disabled action (English).
     Q_INVOKABLE QVariantMap actions(const QString& id) const;
     Q_INVOKABLE bool prepare(const QString& id);

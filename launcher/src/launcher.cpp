@@ -447,6 +447,45 @@ void Launcher::setActiveFirmware(const QString& role, const QString& id) {
     changed();
 }
 
+QVariantList Launcher::mediaSlots(const QString& id) const {
+    const Entry* e = model_.find(id);
+    if (!e) return {};
+    const auto chosen = settings_.value(QStringLiteral("media")).toObject().value(id).toObject();
+    QVariantList result;
+    for (const auto& value : console::media_roles(e->role)) {
+        auto slot = value.toMap();
+        const QString path = chosen.value(slot.value(QStringLiteral("role")).toString()).toString();
+        slot.insert(QStringLiteral("path"), QDir::toNativeSeparators(path));
+        slot.insert(QStringLiteral("missing"), !path.isEmpty() && !QFileInfo::exists(path));
+        result << slot;
+    }
+    return result;
+}
+
+// Only the reference is stored; the medium is read by the CLI and never modified.
+void Launcher::setMedia(const QString& id, const QString& role, const QUrl& file) {
+    const QString path = local_path(file);
+    if (path.isEmpty() || !model_.find(id)) return;
+    auto media = settings_.value(QStringLiteral("media")).toObject();
+    auto chosen = media.value(id).toObject();
+    chosen.insert(role, QDir::cleanPath(path));
+    media.insert(id, chosen);
+    settings_.insert(QStringLiteral("media"), media);
+    save_settings();
+    changed();
+}
+
+void Launcher::clearMedia(const QString& id, const QString& role) {
+    auto media = settings_.value(QStringLiteral("media")).toObject();
+    auto chosen = media.value(id).toObject();
+    chosen.remove(role);
+    if (chosen.isEmpty()) media.remove(id);
+    else media.insert(id, chosen);
+    settings_.insert(QStringLiteral("media"), media);
+    save_settings();
+    changed();
+}
+
 // ---------------------------------------------------------------- state for the UI
 
 QVariantMap Launcher::brand() const { return console::brand(); }

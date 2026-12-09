@@ -20,6 +20,10 @@ QStringList file_filters();    // file dialog filters (English; the UI translate
 const Entry* active_firmware(const QVector<Entry>& entries, const QVariantMap& active, const QString& role);
 QVariantList firmware_slots(const QVector<Entry>& entries, const QVariantMap& active, const QString& root);
 
+// Secondary media an adapter profile (Entry::role of a game) accepts, as scripts/snes.py
+// options: [{role, title, required}]. Plain cartridges have none.
+QVariantList media_roles(const QString& profile);
+
 struct Command {
     QStringList arguments; // after the Python interpreter
     QString error;         // why the entry cannot be prepared or started (English)
