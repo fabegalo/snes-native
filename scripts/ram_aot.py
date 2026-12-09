@@ -8,6 +8,8 @@ from content import sha
 
 
 WRAM, CART_RAM = 2, 3
+# Boards whose ROM and save RAM follow the standard LoROM/HiROM wiring (DSP boards add I/O only).
+STANDARD = {'cartridge': 'cartridge', 'necdsp': 'cartridge'}
 
 
 def ram_offset(info, bank, address):
@@ -18,7 +20,7 @@ def ram_offset(info, bank, address):
     system = bank < 0x40 or 0x80 <= bank < 0xc0
     if system and address < 0x2000:
         return WRAM, address
-    profile, size = info.get('profile', 'cartridge'), info.get('sram_bytes', 0)
+    profile, size = STANDARD.get(info.get('profile', 'cartridge'), info.get('profile')), info.get('sram_bytes', 0)
     if profile == 'bsx' and 0x10 <= bank < 0x18 and 0x5000 <= address < 0x6000:
         return CART_RAM, ((bank - 0x10) << 12) | (address & 0xfff)
     if profile != 'cartridge' or not size:
@@ -34,14 +36,14 @@ def ram_offset(info, bank, address):
 
 def code_bank(info, role, offset):
     """A CPU bank that maps this source offset; absolute ROM data reads assume DBR = PBR."""
-    if info.get('profile', 'cartridge') == 'cartridge' and info.get('mapping') == 'HiROM':
+    if info.get('profile', 'cartridge') in STANDARD and info.get('mapping') == 'HiROM':
         return 0x80 | (offset >> 16) & 0x3f
     base = {'rom': 0x80, 'slot-a': 0x20, 'slot-b': 0x40}.get(role)
     return None if base is None else base | (offset >> 15)
 
 
 def rom_byte(info, sources, bank, address):
-    profile = info.get('profile', 'cartridge')
+    profile = STANDARD.get(info.get('profile', 'cartridge'), info.get('profile'))
     if profile == 'sufami-turbo':
         if address < 0x8000:
             return None
@@ -330,7 +332,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             p = target
                     elif op == 0x20 and p+2 <= len(data):
                         target = int.from_bytes(data[p:p+2], 'little'); p += 2
-                        if info.get('mapping') == 'HiROM' and info.get('profile', 'cartridge') == 'cartridge':
+                        if info.get('mapping') == 'HiROM' and info.get('profile', 'cartridge') in STANDARD:
                             at = (window & ~65535) | target
                         elif (info.get('mapping') == 'LoROM' or info.get('profile') == 'sufami-turbo') and target >= 0x8000:
                             at = (window & ~32767) | (target & 32767)

@@ -14,7 +14,7 @@ from family import board_text, media_for
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / '.local'
-CONTRACT = 3
+CONTRACT = 4
 
 
 def write_json(path, value):
@@ -97,7 +97,7 @@ def main():
     p.add_argument('--headless', action='store_true')
     p.add_argument('--frames', type=int)
     p.add_argument('--input-script', type=Path)
-    for role in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info'):
+    for role in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info', 'dsp-firmware'):
         p.add_argument('--' + role, type=Path)
     args = p.parse_args()
     if args.frames is not None and not 1 <= args.frames <= 36000:

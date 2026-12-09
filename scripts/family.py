@@ -3,13 +3,20 @@ from pathlib import Path
 import re
 from content import sha, boards
 
+ARES_BOARDS = Path(__file__).resolve().parents[1] / 'external/ares/ares/System/Super Famicom/boards.bml'
+
 
 def identify(info):
     chip = info['coprocessor']
     profile = {'Super Game Boy': 'sgb1', 'Super Game Boy 2': 'sgb2',
                'Satellaview MCC / BS-X': 'bsx', 'Sufami Turbo': 'sufami-turbo'}.get(chip, 'cartridge')
+    if chip.startswith('DSP'):
+        # uPD7725 boards; which DSP program (DSP-1/1B/2/3/4) runs is the supplied firmware's identity.
+        profile = 'necdsp'
+        info['executable_profile'] = info['region'] in ('NTSC-J', 'NTSC-U', 'PAL') and necdsp_board(info) is not None
+        info['battery_backed'] = info['cartridge_type'] == 0x05
     info['profile'] = profile
-    if profile != 'cartridge':
+    if profile not in ('cartridge', 'necdsp'):
         sizes = {'sgb1': 262144, 'sgb2': 524288, 'bsx': 1048576, 'sufami-turbo': 262144}
         info['executable_profile'] = info['region'] in ('NTSC-J', 'NTSC-U', 'PAL') and info['bytes'] == sizes[profile]
         info['sram_bytes'] = 32768 if profile == 'bsx' else 0
@@ -17,10 +24,33 @@ def identify(info):
     return info
 
 
+def necdsp_board(info):
+    """The pinned ares board for a uPD7725 cartridge's mapping, size and RAM; None if undocumented."""
+    ram, size = bool(info['sram_bytes']), info['bytes']
+    if info['mapping'] == 'HiROM':
+        return 'SHVC-1K1B-01' if ram else 'SHVC-1K0N-01'
+    if info['mapping'] == 'LoROM' and size <= 0x100000:
+        return 'SHVC-1B5B-02' if ram else 'SHVC-1B0N-(02,03,10)'
+    if info['mapping'] == 'LoROM' and size == 0x200000 and ram:
+        return 'SHVC-2B3B-01'
+    return None
+
+
+def ares_board(name):
+    """One board block copied from the pinned ares database, renamed for this profile."""
+    blocks = ARES_BOARDS.read_text(encoding='utf-8').replace('\r\n', '\n').split('\n\n')
+    found = [b for b in blocks if b.startswith('board: ' + name + '\n')]
+    if len(found) != 1:
+        raise ValueError('pinned ares board definition missing: ' + name)
+    return found[0].split('\n', 1)[1].rstrip('\n') + '\n'
+
+
 def board_text(info):
     profile = info.get('profile', 'cartridge')
     if profile == 'cartridge':
         return boards(info['mapping'], info['sram_bytes'], info['bytes'])
+    if profile == 'necdsp':
+        return 'board: NECDSP\n' + ares_board(necdsp_board(info))
     if profile in ('sgb1', 'sgb2'):
         return f'''board: {profile.upper()}
   memory type=ROM content=Program
@@ -128,13 +158,16 @@ def media_for(info, args):
     profile = info.get('profile', 'cartridge')
     media = {}
     requested = {name: getattr(args, name.replace('-', '_'), None)
-                 for name in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info')}
+                 for name in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info', 'dsp-firmware')}
     allowed = {'cartridge': set(), 'sgb1': {'gb-rom', 'gb-boot'}, 'sgb2': {'gb-rom', 'gb-boot'},
-               'bsx': {'bs-memory', 'bs-flash', 'bs-flash-info'}, 'sufami-turbo': {'slot-a', 'slot-b'}}[profile]
+               'bsx': {'bs-memory', 'bs-flash', 'bs-flash-info'}, 'sufami-turbo': {'slot-a', 'slot-b'},
+               'necdsp': {'dsp-firmware'}}[profile]
     if any(path and name not in allowed for name, path in requested.items()):
         raise ValueError('secondary media does not belong to this adapter profile')
     if profile in ('sgb1', 'sgb2') and not (requested['gb-rom'] and requested['gb-boot']):
         raise ValueError('SGB needs --gb-rom <Game Boy cartridge> and --gb-boot <matching 256-byte SGB boot ROM>')
+    if profile == 'necdsp' and not requested['dsp-firmware']:
+        raise ValueError('DSP cartridges need --dsp-firmware <your 8 KiB uPD7725 program and data ROM dump>')
     if requested['bs-memory'] and requested['bs-flash']:
         raise ValueError('select one BS Memory cartridge: --bs-memory (mask ROM) or --bs-flash (flash pack)')
     if bool(requested['bs-flash']) != bool(requested['bs-flash-info']):
@@ -146,6 +179,8 @@ def media_for(info, args):
             meta, data = game_boy(path)
         elif role == 'gb-boot':
             meta, data = read_media(path, 256, 256)
+        elif role == 'dsp-firmware':
+            meta, data = read_media(path, 8192, 8192)
         elif role in ('slot-a', 'slot-b'):
             meta, data = sufami(path)
             if meta.get('embedded_base_sha256', info['sha256']) != info['sha256']:

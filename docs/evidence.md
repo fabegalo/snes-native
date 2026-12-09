@@ -203,6 +203,21 @@ fixtures each completed 90 frames without a block; the SGB fixtures retired
 wiring fixtures, not original adapter firmware. Eleven static-analysis contracts
 and seven CTest entries pass.
 
+## 2026-12-09: native uPD7725 (DSP family) execution
+
+The ares uPD7725 dispatcher is removed in the build-local overlay. Every program
+address of the supplied firmware is bound offline to a compiled step; NECDSP keeps
+its thread, oscillator and CPU synchronization. `python tests/necdsp_smoke.py` builds
+an owned HiROM cartridge on the pinned ares `SHVC-1K1B-01` wiring with an owned
+eight-word uPD7725 program (not Nintendo firmware). Cold preparation and a 30-frame
+session retired 471,751 65C816, 127,607 SPC700 and 3,783,616 uPD7725 native operations
+without a block. The CPU passed `0xABCD` through DR, polled SR.RQM, received `0xBE01`
+(the DSP program adds `0x1234`) and stored it in battery SRAM. A firmware file
+differing in one byte was refused by the native module before execution.
+
+Not established: DSP-1 firmware behavior, Super Mario Kart or any DSP game, the
+1B/2/3/4 programs, and physical timing. No DSP game or firmware is available locally.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

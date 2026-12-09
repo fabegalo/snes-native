@@ -47,7 +47,13 @@ instruction decoding, generated executable memory or compiler in the session.
 
 Build-local overlays remove the upstream 65C816/SPC700 instruction dispatchers.
 Calls to those entry points stop explicitly. Interrupt, wait/stop and instruction
-semantic helpers remain. Unsupported enhancement-chip profiles are refused before
+semantic helpers remain. The uPD7725 overlay does the same for `uPD96050::exec()`:
+each program word becomes a template argument of the upstream OP/RT/JP semantics, so
+the generated `dsp-guest.cpp` binds all 2,048 program addresses of the hashed firmware
+to code whose field decoding is resolved at compile time. NECDSP keeps its thread,
+clock, `synchronize(cpu)` and DR/SR bus registers; each step still compares the word
+the chip holds before running its compiled entry. The firmware is a secondary medium
+in the cache identity, and the board text is copied from the pinned ares board database. Unsupported enhancement-chip profiles are refused before
 execution; their upstream source being linked for the shared device definitions
 is not an enabled fallback or an AOT support claim.
 

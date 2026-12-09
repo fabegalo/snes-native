@@ -161,8 +161,12 @@ PPU is selected. Native/Enhanced rendering is not implemented and must preserve 
 same state, effects and timing when added.
 
 Super Game Boy 1/2, Satellaview/BS-X and Sufami Turbo have experimental adapter
-profiles (above); each still needs its own original-firmware evidence. Super FX, SA-1,
-DSP-1/2/3/4, CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
+profiles (above); each still needs its own original-firmware evidence. uPD7725 boards
+(the DSP-1/1B/2/3/4 family) have an experimental `necdsp` profile: the pinned ares board
+wiring, your 8 KiB program+data firmware dump via `--dsp-firmware`, and every program
+address bound offline to compiled semantics; the uPD7725 interpreter is removed. Only an
+owned uPD7725 test program has run; no DSP game or Nintendo DSP firmware is validated.
+Super FX, SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
 peripheral variants require independent implementation and evidence. Upstream device code or
 a shared CPU does not establish support. The original BS-X city/menu is cartridge
 software; it runs from the original cartridge, and no system BIOS UI is fabricated.

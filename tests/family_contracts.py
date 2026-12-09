@@ -28,6 +28,26 @@ class FamilyContracts(unittest.TestCase):
             self.assertIn('processor identifier=MCC', board_text(info))
             self.assertIn('10-17:5000-5fff mask=0xf000', board_text(info))
 
+    def test_dsp_boards_come_from_pinned_ares_and_need_firmware(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'dsp.sfc'
+            for mapping, kind, expected in [('HiROM', 5, '00-1f,80-9f:6000-7fff mask=0xfff'),
+                                            ('LoROM', 3, '30-3f,b0-bf:8000-ffff mask=0x3fff')]:
+                b = cartridge(mapping, kind)
+                b[(0xffd8 if mapping == 'HiROM' else 0x7fd8)] = 1 if kind == 5 else 0
+                p.write_bytes(b)
+                info, _ = inspect(p)
+                self.assertEqual((info['profile'], info['executable_profile']), ('necdsp', True))
+                self.assertEqual(info['battery_backed'], kind == 5)
+                self.assertIn(expected, board_text(info))
+                self.assertIn('processor architecture=uPD7725', board_text(info))
+                with self.assertRaisesRegex(ValueError, 'dsp-firmware'):
+                    media_for(info, SimpleNamespace())
+                firmware = Path(d) / 'short.rom'
+                firmware.write_bytes(bytes(6144))
+                with self.assertRaisesRegex(ValueError, '8192'):
+                    media_for(info, SimpleNamespace(dsp_firmware=firmware))
+
     def test_sgb1_and_sgb2_are_distinct(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'sgb.sfc'

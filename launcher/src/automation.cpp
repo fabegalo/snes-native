@@ -183,7 +183,7 @@ void Automation::finish() {
             if (role == QLatin1String("sgb1")) {
                 if (launcher_.mediaSlots(id).size() != 2) fail(QStringLiteral("SGB entry lacks its two media slots"));
                 if (launcher_.actions(id).value(QStringLiteral("reason")).toString() !=
-                    QLatin1String("Select the Game Boy cartridge and the SGB boot ROM for this adapter"))
+                    QLatin1String("Select the required media for this cartridge"))
                     fail(QStringLiteral("SGB entry without media is not explained"));
             } else if (role == QLatin1String("sufami-turbo")) {
                 launcher_.setMedia(id, QStringLiteral("slot-b"), QUrl::fromLocalFile(path));

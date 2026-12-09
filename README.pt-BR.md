@@ -160,8 +160,12 @@ Original é selecionada; Native/Enhanced não está implementada e deverá prese
 estado, efeitos e temporização.
 
 SGB1/SGB2, Satellaview/BS-X e Sufami Turbo têm perfis de adaptador experimentais
-(acima); cada um ainda exige evidência própria com o firmware original. Super FX, SA-1,
-DSP-1/2/3/4, CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
+(acima); cada um ainda exige evidência própria com o firmware original. Placas uPD7725
+(família DSP-1/1B/2/3/4) têm um perfil experimental `necdsp`: a fiação das placas do ares
+fixado, o seu dump de firmware de 8 KiB (programa+dados) via `--dsp-firmware` e cada
+endereço do programa vinculado offline a semântica compilada; o interpretador do uPD7725
+foi removido. Só um programa uPD7725 próprio foi executado; nenhum jogo DSP nem firmware
+DSP da Nintendo está validado. Super FX, SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
 implementação e evidências próprias. Código presente no upstream não comprova suporte.
 A cidade/menu BS-X pertence ao cartucho original, que é executado a partir dele;
 nenhuma interface de BIOS é inventada.

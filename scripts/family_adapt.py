@@ -41,7 +41,12 @@ def adapt_family(read, put, includes, replace_once, out, ares):
     origin = 'ares/sfc/coprocessor/coprocessor.cpp'
     source = includes(read(origin), 'ares/sfc/coprocessor')
     source = source.replace((ares / 'ares/sfc/coprocessor/mcc/mcc.cpp').as_posix(), (out / 'mcc-native.inc').as_posix())
-    put('coprocessor.cpp', source, origin)
+    # NECDSP keeps its thread, clock and CPU synchronization; only the step is offline-bound.
+    necdsp = 'ares/sfc/coprocessor/necdsp/necdsp.cpp'
+    put('necdsp-native.inc', includes(replace_once(read(necdsp), '  exec();\n', '  snn::step_dsp();\n'),
+                                      'ares/sfc/coprocessor/necdsp'), necdsp)
+    source = replace_once(source, (ares / necdsp).as_posix(), (out / 'necdsp-native.inc').as_posix())
+    put('coprocessor.cpp', '#include "aot.hpp"\n' + source, origin)
     origin = 'ares/sfc/slot/bsmemory/bsmemory.hpp'
     put('sfc/slot/bsmemory/bsmemory.hpp', includes(replace_once(read(origin), 'struct BSMemoryCartridge : Thread {',
         'struct BSMemoryCartridge : Thread {\n  bool nativeReadable() const { return ROM || mode == Mode::Flash; }'),

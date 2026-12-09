@@ -133,4 +133,25 @@ def generate(info, rom, ipl, captures, out, media=None):
                 'if(!cb)snn::missing("sm83",pc);\n'
                 'if(gb.nativeFetch()!=cb->byte)snn::missing("sm83-fetch-guard",pc);(gb.*cb->cb)();}\n'
                 'else (gb.*e->run)();++snn::gb_retired;}\n')
+    with (out / 'dsp-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
+        f.write(dsp_program(media))
     return [dict(file=p.name, sha256=sha(p.read_bytes())) for p in files]
+
+
+def dsp_program(media):
+    """uPD7725 program ROM: every address bound offline to compiled semantics for its word."""
+    head = ('// Local translation of input firmware; do not distribute.\n'
+            '#include <sfc/sfc.hpp>\n#include "aot.hpp"\nusing namespace ares::SuperFamicom;\n')
+    if 'dsp-firmware' not in media:
+        return head + 'void snn::step_dsp(){snn::missing("dsp",unsigned(necdsp.regs.pc));}\n'
+    data = media['dsp-firmware'][1]
+    words = [int.from_bytes(data[n*3:n*3+3], 'little') for n in range(2048)]
+    text = head + ''.join(f'static void w{w:06x}(){{necdsp.nativeStep<0x{w:06x}>();}}\n' for w in sorted(set(words)))
+    text += 'struct DspOp{unsigned word;void(*run)();};\nstatic const DspOp program[2048]={\n'
+    text += ''.join(f'{{0x{w:06x},&w{w:06x}}},' + ('\n' if n % 8 == 7 else '') for n, w in enumerate(words))
+    # The program ROM is hashed firmware; the guard still compares the word the hardware holds.
+    text += ('};\nvoid snn::step_dsp(){unsigned pc=unsigned(necdsp.regs.pc);\n'
+             'if(pc>=2048)snn::missing("dsp",pc);const auto& e=program[pc];\n'
+             'if(unsigned(necdsp.programROM[pc])!=e.word)snn::missing("dsp-fetch-guard",pc);\n'
+             'e.run();++snn::dsp_retired;}\n')
+    return text

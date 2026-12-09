@@ -90,6 +90,8 @@ QVariantList media_roles(const QString& profile) {
     if (profile == QLatin1String("bsx"))
         return {slot("bs-memory", "BS Memory pack (mask ROM)", false), slot("bs-flash", "BS Memory pack (flash)", false),
                 slot("bs-flash-info", "Flash chip identity", false)};
+    if (profile == QLatin1String("necdsp"))
+        return {slot("dsp-firmware", "DSP firmware (8 KiB uPD7725 program and data)", true)};
     if (profile == QLatin1String("sufami-turbo"))
         return {slot("slot-a", "Slot A cartridge", false), slot("slot-b", "Slot B cartridge", false)};
     return {};
@@ -109,7 +111,7 @@ Command command(const Entry& entry, const QString& mode, const QVector<Entry>& e
         const QString path = chosen.value(role).toString();
         if (!path.isEmpty()) arguments << QStringLiteral("--") + role << path;
         else if (slot.value(QStringLiteral("required")).toBool())
-            return {{}, QStringLiteral("Select the Game Boy cartridge and the SGB boot ROM for this adapter")};
+            return {{}, QStringLiteral("Select the required media for this cartridge")};
     }
     return {arguments, {}};
 }

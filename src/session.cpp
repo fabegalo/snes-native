@@ -36,7 +36,7 @@ static std::vector<unsigned char> readFile(const fs::path& path, std::uintmax_t 
 }
 static std::string digest(const std::vector<unsigned char>& b) { return Hash::SHA256(b).digest().data(); }
 namespace snn {
-std::uint64_t cpu_retired=0, spc_retired=0, gb_retired=0;
+std::uint64_t cpu_retired=0, spc_retired=0, gb_retired=0, dsp_retired=0;
 bool blocked=false;
 fs::path discovery;
 static void capture(const char* prefix, const std::vector<unsigned char>& b) {
@@ -129,7 +129,7 @@ struct Session : ares::Platform {
     return data;
   }
   void loadMedia(){
-    const std::set<std::string> roles={"gb-rom","gb-boot","slot-a","slot-b","bs-memory","bs-flash","bs-flash-info"};
+    const std::set<std::string> roles={"gb-rom","gb-boot","slot-a","slot-b","bs-memory","bs-flash","bs-flash-info","dsp-firmware"};
     for(const auto& [role,path]:mediaPaths)if(!roles.contains(role))throw std::runtime_error("Unknown media role");
     for(const auto& role:roles){
       bool expected=snn::media_sha256(role.c_str())[0];
@@ -141,6 +141,11 @@ struct Session : ares::Platform {
       auto data=mediaData(role);
       if(role=="gb-boot"){
         cartPak->append("sm83.boot.rom",std::span<const u8>(data));
+        continue;
+      }
+      if(role=="dsp-firmware"){  // uPD7725: 2048 24-bit program words, then 1024 16-bit data words
+        cartPak->append("upd7725.program.rom",std::span<const u8>(data.data(),6144));
+        cartPak->append("upd7725.data.rom",std::span<const u8>(data.data()+6144,2048));
         continue;
       }
       auto pak=std::make_shared<vfs::directory>();
@@ -237,9 +242,9 @@ struct Session : ares::Platform {
     slot->allocate();slot->connect();
     auto& c=SuperFamicom::cartridge;
     std::string profile=snn::profile();
-    bool sgb=profile=="sgb1" || profile=="sgb2",bsx=profile=="bsx",sufami=profile=="sufami-turbo";
+    bool sgb=profile=="sgb1" || profile=="sgb2",bsx=profile=="bsx",sufami=profile=="sufami-turbo",dsp=profile=="necdsp";
     auto& program=bsx?SuperFamicom::mcc.rom:c.rom;
-    if(!program || program.size()!=rom.size() || c.has.SA1 || c.has.SuperFX || c.has.NECDSP || c.has.HitachiDSP || c.has.ARMDSP || bool(c.has.ICD)!=sgb || bool(c.has.MCC)!=bsx || bool(c.has.SufamiTurboSlotA)!=sufami)
+    if(!program || program.size()!=rom.size() || c.has.SA1 || c.has.SuperFX || bool(c.has.NECDSP)!=dsp || (dsp && SuperFamicom::necdsp.revision!=SuperFamicom::NECDSP::Revision::uPD7725) || c.has.HitachiDSP || c.has.ARMDSP || bool(c.has.ICD)!=sgb || bool(c.has.MCC)!=bsx || bool(c.has.SufamiTurboSlotA)!=sufami)
       throw std::runtime_error("Unexpected or unsupported cartridge hardware");
     if(sgb){
       auto slot=SuperFamicom::icd.node->find<Node::Port>("Cartridge Slot");
@@ -331,7 +336,7 @@ static int run(int argc,char** argv){
     std::ostringstream result;
     result<<"{\"contract\":"<<snn::contract_version<<",\"rom_sha256\":\""<<snn::rom_sha256()
           <<"\",\"blocked\":"<<(snn::blocked?"true":"false")<<",\"frames\":"<<h.frames
-          <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired<<",\"gb_native\":"<<snn::gb_retired
+          <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired<<",\"gb_native\":"<<snn::gb_retired<<",\"dsp_native\":"<<snn::dsp_retired
           <<",\"profile\":\""<<snn::profile()<<'"'
           <<",\"audio_samples\":"<<h.samples<<",\"nonzero_audio\":"<<h.nonzero_audio
           <<",\"input_polls\":"<<h.input_polls<<",\"pressed_polls\":"<<s.pressedPolls

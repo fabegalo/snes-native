@@ -88,6 +88,41 @@ def adapt(out):
                             (out / 'component/processor/spc700/spc700.hpp').as_posix())
     put('spc700.cpp', '#include "aot.hpp"\n' + source, origin)
 
+    # uPD7725/uPD96050: the opcode dispatcher is removed. Each instruction word becomes a
+    # template argument, so offline-generated code binds a program address to compiled semantics.
+    origin = 'ares/component/processor/upd96050/instructions.cpp'
+    semantics = read(origin)
+    native = semantics.split('auto uPD96050::execOP(n24 opcode) -> void {')[1]
+    native = 'template<u32 Word> inline auto uPD96050::nativeOP() -> void {\n  const n24 opcode = Word;' + native
+    native = replace_once(native, 'auto uPD96050::execRT(n24 opcode) -> void {\n  execOP(opcode);',
+                          'template<u32 Word> inline auto uPD96050::nativeRT() -> void {\n  nativeOP<Word>();')
+    native = replace_once(native, 'auto uPD96050::execJP(n24 opcode) -> void {',
+                          'template<u32 Word> inline auto uPD96050::nativeJP() -> void {\n  const n24 opcode = Word;')
+    native = native.split('auto uPD96050::execLD(n24 opcode) -> void {')[0]
+    step = ('template<u32 Word> inline auto uPD96050::nativeStep() -> void {\n  regs.pc++;\n'
+            '  if constexpr((Word >> 22) == 0) nativeOP<Word>();\n  else if constexpr((Word >> 22) == 1) nativeRT<Word>();\n'
+            '  else if constexpr((Word >> 22) == 2) nativeJP<Word>();\n  else execLD(Word);\n'
+            '  i32 result = (i32)regs.k * regs.l;\n  regs.m = result >> 15;\n  regs.n = result <<  1;\n}\n')
+    if 'auto uPD96050::exec() -> void {\n  n24 opcode = programROM[regs.pc++];' not in semantics or 'regs.n = result <<  1;' not in semantics:
+        raise ValueError('upstream adaptation anchor changed: uPD96050::exec')
+    origin = 'ares/component/processor/upd96050/upd96050.hpp'
+    header = replace_once(read(origin), 'struct uPD96050 {',
+        'struct uPD96050 {\n  template<u32 Word> auto nativeOP() -> void;\n  template<u32 Word> auto nativeRT() -> void;\n'
+        '  template<u32 Word> auto nativeJP() -> void;\n  template<u32 Word> auto nativeStep() -> void;')
+    header = replace_once(header, '\n}\n', '\n' + native + step + '}\n')
+    put('component/processor/upd96050/upd96050.hpp', header, origin)
+    origin = 'ares/component/processor/upd96050/upd96050.cpp'
+    interpreter = semantics.split('auto uPD96050::execOP(n24 opcode) -> void {')[0]
+    source = replace_once(read(origin), '#include "instructions.cpp"',
+        'auto uPD96050::exec() -> void { snn::missing("forbidden-upd7725-interpreter", u32(regs.pc)); }\n'
+        'auto uPD96050::execOP(n24 opcode) -> void {' + semantics.split('auto uPD96050::execOP(n24 opcode) -> void {')[1])
+    if 'switch(opcode >> 22)' not in interpreter:
+        raise ValueError('upstream adaptation anchor changed: uPD96050 dispatcher')
+    source = includes(source, 'ares/component/processor/upd96050')
+    source = source.replace((ARES / 'ares/component/processor/upd96050/upd96050.hpp').as_posix(),
+                            (out / 'component/processor/upd96050/upd96050.hpp').as_posix())
+    put('upd96050.cpp', '#include "aot.hpp"\n' + source, origin)
+
     for part, old, new in [('cpu', 'return instruction();', 'return snn::step_cpu();'),
                             ('smp', '  instruction();', '  snn::step_spc();')]:
         origin = f'ares/sfc/{part}/{part}.cpp'
