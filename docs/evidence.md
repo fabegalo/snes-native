@@ -185,6 +185,15 @@ Longer cold-prepared sessions with deliberate recorded input, no miss in any:
 | Donkey Kong Country 2 Rev 1, 9,000 frames | First level (Pirate Panic) played; 91,938,876 native 65C816 and 43,739,439 SPC700 operations; 6,010,547 nonzero of 7,188,098 sample frames. The game initialized SRAM (SHA-256 `fea299bd…`); a new process with it showed three empty files, so this is not a progression save |
 | Sufami STBIOS, Sailor Moon cartridge in slot A and slot B, 3,600 frames | Same menu input reached the slot-A game's match; counters differ from the slot-A-only run by 39 CPU operations. Slot-B content execution is not shown. The cartridge has no RAM |
 
+An original Game Boy cartridge, Donkey Kong (World) (Rev 1) (SGB Enhanced), MBC1,
+SHA-256 `b490c89efe718633b07381def66ce0ed58a5075aabe40c6e644baf2b408a76f4`, ran in
+the owned SGB1 wiring fixture (owned SNES program, owned SM83 boot stub, owned
+SPC700 loop) for 1,800 frames: 10,807,645 native SM83 operations, 1,430,261 nonzero
+of 1,437,569 sample frames from the Game Boy APU, no miss. The fixture does not
+display the Game Boy screen and no original SGB cartridge or boot ROM is available
+locally, so this is SM83/mapper/APU evidence only, not an SGB boot, border, palette
+or communication result.
+
 The same battery-backed Sufami image in both slots is now refused: media saves
 are keyed by media identity, so both slots would share one file.
 
