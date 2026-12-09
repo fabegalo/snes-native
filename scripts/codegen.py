@@ -36,12 +36,26 @@ def arrays(f, images):
         f.write('};\n')
 
 
-def lookup(f, images):
+def sparse_table(f, sparse):
+    """Sorted (kind, offset, byte) keys for sparse static variants; same address and byte guard."""
+    keys = sorted({kind << 32 | (base+n) << 8 | byte for kind, base, data in sparse for n, byte in enumerate(data)})
+    present = {key & 255 for key in keys}
+    f.write('static const Op* const sparse_ops[256]={' + ','.join(
+        f'&op{b}' if b in present else 'nullptr' for b in range(256)) + '};\n')
+    # A sentinel keeps the array non-empty; it is excluded from the search range.
+    f.write('static const std::uint64_t sparse_keys[]={' + ''.join(f'{k}ull,' for k in keys) + '0xffffffffffffffffull};\n'
+            'static const Op* sparse(std::uint64_t kind,std::uint64_t offset,unsigned byte){\n'
+            'return std::binary_search(std::begin(sparse_keys),std::end(sparse_keys)-1,kind<<32|offset<<8|byte)?sparse_ops[byte]:nullptr;}\n')
+
+
+def lookup(f, images, sparse_images=()):
+    """Dense images keep O(1) arrays; sparse static variants use a binary search."""
+    sparse_table(f, sparse_images)
     f.write('static const Op* lookup(snn::CodeAddress a){\n')
     for n, (kind, base, _) in enumerate(images):
         f.write(f'if(a.kind=={kind} && a.offset>={base} && a.offset-{base}<std::size(image{n})){{'
                 f'auto e=image{n}[a.offset-{base}];if(e->byte==a.byte)return e;}}\n')
-    f.write('return nullptr;}\n')
+    f.write('return sparse(a.kind,a.offset,a.byte);}\n')
 
 
 def metadata(f, info, ipl, media):
@@ -73,21 +87,20 @@ def generate(info, rom, ipl, captures, out, media=None):
     static_gb = game_boy_writes(media)
     report['gb_constant_write_variants'] = len(static_gb)
     (out / 'preparation.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    spc_images = static_spc + [(0, data) for data in spc_images]
     extra = [(kind, 0, media[role][1]) for role, kind in
              [('slot-a', 6), ('slot-b', 7), ('bs-memory', 5), ('bs-flash', 5)] if role in media]
-    cpu_images = [(1, 0, rom)] + extra + static_cpu + cpu_images
+    cpu_images = [(1, 0, rom)] + extra + cpu_images
     if 'gb-rom' in media:
-        gb_images = [(11, 0, media['gb-rom'][1]), (12, 0, media['gb-boot'][1])] + static_gb + gb_images
+        gb_images = [(11, 0, media['gb-rom'][1]), (12, 0, media['gb-boot'][1])] + gb_images
     prefix = ('// Local translation of input software; do not distribute.\n'
-              '#include <sfc/sfc.hpp>\n#include "aot.hpp"\n#include <cstring>\n'
+              '#include <sfc/sfc.hpp>\n#include "aot.hpp"\n#include <algorithm>\n#include <cstring>\n'
               'using namespace ares;\nusing namespace ares::SuperFamicom;\n')
     with (out / 'cpu-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
         f.write(prefix + 'struct Op { unsigned byte; void(WDC65816::*run[4])(); };\n')
-        for op in sorted(set().union(*(set(data) for _, _, data in cpu_images))):
+        for op in sorted(set().union(*(set(data) for _, _, data in cpu_images + static_cpu))):
             f.write(f'static const Op op{op}={{{op},{{' + ','.join(f'&WDC65816::native_{op:02x}_{m}' for m in range(4)) + '}};\n')
         arrays(f, cpu_images)
-        lookup(f, cpu_images)
+        lookup(f, cpu_images, static_cpu)
         f.write('void snn::step_cpu(){unsigned pc=cpu.r.pc.d;auto e=lookup(snn::cpu_address(pc));\n'
                 'if(!e)snn::missing("cpu",pc);unsigned mode=(cpu.r.p.m?2:0)|(cpu.r.p.x?1:0);\n'
                 'if(cpu.nativeFetch()!=e->byte)snn::missing("cpu-fetch-guard",pc);\n'
@@ -95,23 +108,24 @@ def generate(info, rom, ipl, captures, out, media=None):
         metadata(f, info, ipl, media)
     with (out / 'spc-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
         f.write(prefix + 'struct Op { unsigned byte; void(SPC700::*run)(); };\n')
-        for op in sorted(set(ipl).union(*(set(data) for _, data in spc_images))):
+        for op in sorted(set(ipl).union(*(set(data) for data in spc_images), *(set(data) for _, data in static_spc))):
             f.write(f'static const Op op{op}={{{op},&SPC700::native_{op:02x}}};\n')
-        arrays(f, [(0, 0, ipl)] + [(0, base, data) for base, data in spc_images])
+        arrays(f, [(0, 0, ipl)] + [(0, 0, data) for data in spc_images])
+        sparse_table(f, [(0, base, data) for base, data in static_spc])
         f.write('void snn::step_spc(){unsigned pc=smp.r.pc.w;const Op* e=nullptr;\n'
                 'if(pc>=0xffc0 && smp.nativeIPL())e=image0[pc-0xffc0];\n'
                 'else if((pc&0xfff0)!=0xf0){[[maybe_unused]] unsigned v=smp.nativePeek(pc);\n')
-        for n, (base, _) in enumerate(spc_images, 1):
-            f.write(f'if(!e && pc>={base} && pc-{base}<std::size(image{n}) && image{n}[pc-{base}]->byte==v)e=image{n}[pc-{base}];\n')
-        f.write('}\nif(!e)snn::missing("spc",pc);\n'
+        for n in range(1, len(spc_images)+1):
+            f.write(f'if(!e && image{n}[pc]->byte==v)e=image{n}[pc];\n')
+        f.write('if(!e)e=sparse(0,pc,v);\n}\nif(!e)snn::missing("spc",pc);\n'
                 'if(smp.nativeFetch()!=e->byte)snn::missing("spc-fetch-guard",pc);\n'
                 '(smp.*e->run)();++snn::spc_retired;}\n')
     with (out / 'gb-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
         f.write(prefix + 'struct Op {unsigned byte;void(SM83::*run)();void(SM83::*cb)();bool prefix;};\n')
-        for op in sorted(set().union(*(set(data) for _, _, data in gb_images))):
+        for op in sorted(set().union(*(set(data) for _, _, data in gb_images + static_gb))):
             f.write(f'static const Op op{op}={{{op},&SM83::native_{op:02x},&SM83::native_cb_{op:02x},{str(op == 0xcb).lower()}}};\n')
         arrays(f, gb_images)
-        lookup(f, gb_images)
+        lookup(f, gb_images, static_gb)
         f.write('void snn::step_gb(){auto& gb=ares::GameBoy::cpu;unsigned pc=gb.r.pc.word;\n'
                 'auto e=lookup(snn::gb_address(pc));if(!e)snn::missing("sm83",pc);\n'
                 'if(gb.nativeFetch()!=e->byte)snn::missing("sm83-fetch-guard",pc);\n'

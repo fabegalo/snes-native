@@ -7,12 +7,37 @@ import struct
 from content import sha
 
 
-def ram_offset(bank, address):
+WRAM, CART_RAM = 2, 3
+
+
+def ram_offset(info, bank, address):
+    """(memory kind, offset) of a writable CPU address, following the declared board wiring."""
+    bank &= 255
     if bank in (0x7e, 0x7f):
-        return ((bank - 0x7e) << 16) | address
-    if (bank < 0x40 or 0x80 <= bank < 0xc0) and address < 0x2000:
-        return address
+        return WRAM, ((bank - 0x7e) << 16) | address
+    system = bank < 0x40 or 0x80 <= bank < 0xc0
+    if system and address < 0x2000:
+        return WRAM, address
+    profile, size = info.get('profile', 'cartridge'), info.get('sram_bytes', 0)
+    if profile == 'bsx' and 0x10 <= bank < 0x18 and 0x5000 <= address < 0x6000:
+        return CART_RAM, ((bank - 0x10) << 12) | (address & 0xfff)
+    if profile != 'cartridge' or not size:
+        return None
+    # Mirrors match the BML masks in content.boards(); save sizes are powers of two.
+    if info.get('mapping') == 'LoROM' and (0x70 <= bank < 0x7e or bank >= 0xf0):
+        if address < 0x8000 or info.get('bytes', 0) <= 0x200000:
+            return CART_RAM, ((bank << 15) | (address & 0x7fff)) % size
+    elif info.get('mapping') == 'HiROM' and (0x20 <= bank & 0x7f < 0x40) and 0x6000 <= address < 0x8000:
+        return CART_RAM, ((bank << 13) | (address & 0x1fff)) % size
     return None
+
+
+def code_bank(info, role, offset):
+    """A CPU bank that maps this source offset; absolute ROM data reads assume DBR = PBR."""
+    if info.get('profile', 'cartridge') == 'cartridge' and info.get('mapping') == 'HiROM':
+        return 0x80 | (offset >> 16) & 0x3f
+    base = {'rom': 0x80, 'slot-a': 0x20, 'slot-b': 0x40}.get(role)
+    return None if base is None else base | (offset >> 15)
 
 
 def rom_byte(info, sources, bank, address):
@@ -26,8 +51,9 @@ def rom_byte(info, sources, bank, address):
             return None
         data = sources[role]
         offset = ((bank & 31) << 15) | (address & 0x7fff)
-    elif profile == 'cartridge' and info.get('mapping') == 'LoROM':
-        if address < 0x8000 or bank in (0x7e, 0x7f):
+    elif (profile == 'cartridge' and info.get('mapping') == 'LoROM') or profile == 'bsx':
+        # BS-X: the MCC's power-on LoROM view of 00-3f,80-bf; other MCC layouts are not assumed.
+        if address < 0x8000 or bank in (0x7e, 0x7f) or (profile == 'bsx' and 0x40 <= bank & 0x7f):
             return None
         data = sources['rom']
         offset = ((bank & 0x7f) << 15) | (address & 0x7fff)
@@ -50,7 +76,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
     analysis_steps = 0
     for role, data in sources.items():
         for start, opcode in enumerate(data):
-            if opcode not in (0xa9, 0xa2, 0xa0, 0xc2, 0xe2):
+            if opcode not in (0xa9, 0xa2, 0xa0, 0xc2, 0xe2, 0xad, 0xaf):
                 continue
             # Enumerate both operand widths offline, including possible alignments.
             for initial in range(4):
@@ -109,9 +135,9 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             last0 = ports[0]
                     for n in range(width):
                         if (mask >> (8*n)) & 255 == 255:
-                            offset = ram_offset(bank + ((target+n) >> 16) if linear else bank, (target+n) & 65535)
-                            if offset is not None:
-                                writes.add((offset, (value >> (8*n)) & 255))
+                            place = ram_offset(info, bank + ((target+n) >> 16) if linear else bank, (target+n) & 65535)
+                            if place is not None:
+                                writes.add((*place, (value >> (8*n)) & 255))
                                 if len(writes) > 262144:
                                     raise ValueError('static writable-code variant budget exceeded')
                 for step in range(65536):
@@ -141,10 +167,11 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             decimal = op == 0xe2
                         if bits & 1:
                             carry = op == 0xe2
-                    elif op in (0xa9, 0xa2, 0xa0, 0xa5, 0xa6, 0xa4, 0xbf, 0xb7):
-                        r = 1 if op in (0xa2, 0xa6) else 2 if op in (0xa0, 0xa4) else 0
+                    elif op in (0xa9, 0xa2, 0xa0, 0xa5, 0xa6, 0xa4, 0xbf, 0xb7, 0xaf, 0xae, 0xac, 0xbd, 0xb9) or (
+                            op == 0xad and data[p:p+2] != b'\x40\x21'):
+                        r = 1 if op in (0xa2, 0xa6, 0xae) else 2 if op in (0xa0, 0xa4, 0xac) else 0
                         size = 1 if (m8 if r == 0 else x8) else 2
-                        operands = 3 if op == 0xbf else 1 if op in (0xa5, 0xa6, 0xa4, 0xb7) else size
+                        operands = 3 if op in (0xbf, 0xaf) else 1 if op in (0xa5, 0xa6, 0xa4, 0xb7) else 2 if op in (0xad, 0xae, 0xac, 0xbd, 0xb9) else size
                         if p+operands > len(data):
                             break
                         source = int.from_bytes(data[p:p+operands], 'little'); p += operands
@@ -153,6 +180,13 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             loaded = list(source.to_bytes(size, 'little'))
                         elif op in (0xa5, 0xa6, 0xa4):
                             loaded = [cells.get(source+n) for n in range(size)]
+                        elif op in (0xad, 0xae, 0xac, 0xaf) or (op in (0xbd, 0xb9) and masks[1 if op == 0xbd else 2] == 65535):
+                            bank = source >> 16 if op == 0xaf else code_bank(info, role, window)
+                            index = values[1] if op == 0xbd else values[2] if op == 0xb9 else 0
+                            address = (((bank or 0) << 16 | source & 65535) + index) & 0xffffff
+                            loaded = [None if bank is None else rom_byte(info, sources, (address+n) >> 16, (address+n) & 65535) for n in range(size)]
+                        elif op in (0xbd, 0xb9):
+                            loaded = [None]*size
                         else:
                             index = 1 if op == 0xbf else 2
                             pointer = [cells.get(source+n) for n in range(3)] if op == 0xb7 else list(source.to_bytes(3, 'little'))
@@ -327,11 +361,11 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                         for n in range(count+1):
                             sx = (x & 0xff00) | ((x+n*step) & 255) if x8 else (x+n*step) & 65535
                             dy = (y & 0xff00) | ((y+n*step) & 255) if x8 else (y+n*step) & 65535
-                            offset = ram_offset(destination, dy)
+                            place = ram_offset(info, destination, dy)
                             byte = rom_byte(info, sources, source, sx)
-                            if offset is None or byte is None:
+                            if place is None or byte is None:
                                 candidate = []; break
-                            candidate.append((offset, byte))
+                            candidate.append((*place, byte))
                         if candidate:
                             writes.update(candidate)
                             if len(writes) > 262144:
@@ -601,12 +635,12 @@ def discover(info, rom, media):
     loader, loader_complete = spc_loader_writes(transfers['entries'], transfers['sequences'])
     # Pack adjacent known bytes without inventing values for holes or merging variants.
     runs = []
-    for offset, byte in sorted(writes):
-        if runs and runs[-1][0]+len(runs[-1][1]) == offset:
-            runs[-1][1].append(byte)
+    for kind, offset, byte in sorted(writes):
+        if runs and runs[-1][0] == kind and runs[-1][1]+len(runs[-1][2]) == offset:
+            runs[-1][2].append(byte)
         else:
-            runs.append((offset, bytearray([byte])))
-    cpu = [(2, base, bytes(b)) for base, b in runs]
+            runs.append((kind, offset, bytearray([byte])))
+    cpu = [(kind, base, bytes(b)) for kind, base, b in runs]
     spc, streams, seen = [], [], set()
     for role, data in sources.items():
         for offset, entry, blocks in upload_blocks(data):

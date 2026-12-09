@@ -136,6 +136,53 @@ later handshake data, and that nothing is placed once the loader is absent.
 Gameplay beyond the title card, audible host playback and level completion were
 not observed.
 
+## 2026-12-09: original BS-X town and adapter RAM code
+
+Host: Windows x64 (AMD Ryzen 7 5700X3D); same toolchain and ares pin.
+
+The original BS-X cartridge, *BS-X: Sore wa Namae o Nusumareta Machi no Monogatari*
+(Japan) (Rev 1), payload SHA-256
+`3ce321496edc5d77038de2034eb3fb354d7724afd0bc7fd0319f3eb5d57b984d`, first stopped
+cold with `AOT_MISS cpu=cpu pc=0x105974` at frame 118. Its ROM routine
+`REP #$30; LDX #$0312; LDA $80C5D0,X; STA $10598C,X; DEX; DEX; BPL` copies a JML
+table into the BS-X SRAM, and `LDA $C98E; STA $105974...` places RTL stubs before
+it. The analysis only accepted WRAM destinations and had no BS-X ROM view. It now
+follows SRAM destinations and absolute/long ROM loads (see the architecture); 8,478
+guarded CPU variants were prepared. No memory pack, broadcast data, clock data,
+title rule or capture was supplied.
+
+| Cold preparation and native execution, no memory pack | Result |
+| --- | --- |
+| 1,800 frames, no input | Original BS-X title screen; 39,376,453 native 65C816 and 7,613,138 SPC700 operations; 1,437,569 stereo sample frames, 1,313,817 nonzero; no miss |
+| 6,200 frames, recorded Start/A input | The cartridge's own name registration, then its town; 110,464,505 native 65C816 and 26,289,433 SPC700 operations; 4,764,444 nonzero of 4,951,780 sample frames; 224 pressed polls; SRAM written, SHA-256 `d929ac04c3666a9e9898e6228f4fd77a4ed5573af8248fbc5830e844dc5b524f` |
+| New process with that SRAM, 3,200 frames, Start/A only | The cartridge skipped registration and returned to its town; loaded and final SRAM SHA-256 equal (above); no miss |
+
+This shows in-game persistence of the BS-X player registration through the
+cartridge's own save path. Satellite broadcasts, downloads, memory packs, the
+satellaview clock and later town locations were not exercised. Two identical
+input runs differed by tens of retired operations; that nondeterminism is not
+yet explained.
+
+Clean headless throughput for 3,600 BS-X frames with no competing process:
+97.1–99.1 fps for both the previous linear lookup and the new sorted-key lookup,
+so BS-X runs at about 1.6× real time and the lookup change is neutral there.
+Runs that overlapped other projects' builds (51–66 fps) are not counted.
+
+Regressions with the new analysis, each a fresh private cache with no capture:
+the owned WRAM fixture, Super Mario World, Donkey Kong Country Rev 2 and Donkey
+Kong Country 2 (600 frames) and the Sufami STBIOS menu run (3,600 frames) produced
+the same counters as the earlier records. Super Mario World reached Yoshi's House
+after its own file creation (2,700 frames of recorded Start/A input) and a
+20,000-frame randomized input run finished without a miss; its SRAM was written by
+the game, which is not a progression save. A 20,000-frame randomized Donkey Kong
+Country run finished without a miss, but stayed in the attract sequence.
+
+`python tests/family_smoke.py all` passed: SGB1, SGB2, BS-X and Sufami Turbo owned
+fixtures each completed 90 frames without a block; the SGB fixtures retired
+541,565 and 528,816 SM83 operations with 71,805 nonzero sample frames. These are
+wiring fixtures, not original adapter firmware. Eleven static-analysis contracts
+and seven CTest entries pass.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.
@@ -154,8 +201,8 @@ loading/writeback/reload and invalid save lengths when the cartridge has it.
 It never replaces the user's save. It does not verify a game's own save UI.
 
 `python tests/family_smoke.py all` runs owned SGB1, SGB2, BS-X and Sufami Turbo
-fixtures through the same offline preparation and native machine. No dated result
-of it is recorded here yet; only the Sufami Turbo row above uses an original BIOS.
+fixtures through the same offline preparation and native machine; its dated result
+is recorded above. Only the Sufami Turbo and BS-X rows use original adapter software.
 
 No full campaign, physical controller, physical-console pixel/audio/timing
-conformance, enhancement-chip model or original BS-X/SGB boot is certified.
+conformance, enhancement-chip model, original SGB boot or BS-X broadcast is certified.

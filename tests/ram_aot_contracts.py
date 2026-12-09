@@ -4,33 +4,33 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from ram_aot import constant_writes, upload_blocks, discover, game_boy_writes
+from ram_aot import constant_writes, upload_blocks, discover, game_boy_writes, ram_offset
 
 
 class WritableCodeContracts(unittest.TestCase):
     def test_constructed_call_and_return_are_known_before_execution(self):
         program = bytes.fromhex('e230a9228d3d17a9608d4117')
         writes, _ = constant_writes({'profile': 'cartridge', 'mapping': 'LoROM'}, {'rom': program})
-        self.assertIn((0x173d, 0x22), writes)
-        self.assertIn((0x1741, 0x60), writes)
+        self.assertIn((2, 0x173d, 0x22), writes)
+        self.assertIn((2, 0x1741, 0x60), writes)
         # A load from mutable memory must not be treated as a constant producer.
         writes, _ = constant_writes({}, {'rom': bytes.fromhex('e220a922ad00018d3d17')})
-        self.assertNotIn((0x173d, 0x22), writes)
+        self.assertNotIn((2, 0x173d, 0x22), writes)
 
     def test_long_writes_distinguish_banks_and_widths(self):
         program = bytes.fromhex('c230a9606b8f00207f')
         writes, _ = constant_writes({}, {'rom': program})
-        self.assertIn((0x12000, 0x60), writes)
-        self.assertIn((0x12001, 0x6b), writes)
-        self.assertNotIn((0x2000, 0x60), writes)
+        self.assertIn((2, 0x12000, 0x60), writes)
+        self.assertIn((2, 0x12001, 0x6b), writes)
+        self.assertNotIn((2, 0x2000, 0x60), writes)
 
     def test_generated_routine_loop_is_unrolled_offline(self):
         # Constant code writes with indexed destinations and a computed operand.
         code = bytes.fromhex('c238a20600a01000a98d009f00207f9838e90400a8cacaca10eee220a96b8f09207f')
         writes, _ = constant_writes({}, {'rom': code})
         for offset in (0x12000, 0x12003, 0x12006):
-            self.assertIn((offset, 0x8d), writes)
-        self.assertIn((0x12009, 0x6b), writes)
+            self.assertIn((2, offset, 0x8d), writes)
+        self.assertIn((2, 0x12009, 0x6b), writes)
 
     def test_constant_block_move_uses_original_rom_mapping(self):
         rom = bytearray(32768)
@@ -40,7 +40,30 @@ class WritableCodeContracts(unittest.TestCase):
         writes, copies = constant_writes({'profile': 'cartridge', 'mapping': 'LoROM'}, {'rom': bytes(rom)})
         self.assertTrue(copies)
         for n, byte in enumerate(bytes.fromhex('a955606b')):
-            self.assertIn((0x2000+n, byte), writes)
+            self.assertIn((2, 0x2000+n, byte), writes)
+
+    def test_indexed_rom_copy_and_absolute_load_reach_adapter_and_cartridge_ram(self):
+        # PHP; REP #$30; LDX #$0006; LDA $80C010,X; STA $105004,X; DEX; DEX; BPL; PLP
+        rom = bytearray(32768)
+        copy = bytes.fromhex('08c230a20600bf10c0809f045010caca10f428')
+        stub = bytes.fromhex('c220ad20c08f005010')  # LDA $C020 (DBR=PBR); STA $105000
+        rom[:len(copy)] = copy
+        rom[0x100:0x100+len(stub)] = stub
+        rom[0x4010:0x4018] = bytes.fromhex('5c00c2805c10c280')
+        rom[0x4020:0x4022] = bytes.fromhex('6b08')
+        writes, _ = constant_writes({'profile': 'bsx'}, {'rom': bytes(rom)})
+        for n, byte in enumerate(bytes.fromhex('5c00c2805c10c280')):
+            self.assertIn((3, 0x4+n, byte), writes)
+        self.assertIn((3, 0, 0x6b), writes)
+        # Bank $11 is the second 4 KiB SRAM page; ordinary cartridges have no such RAM.
+        self.assertEqual(ram_offset({'profile': 'bsx'}, 0x11, 0x5001), (3, 0x1001))
+        self.assertIsNone(ram_offset({'profile': 'cartridge', 'mapping': 'LoROM', 'sram_bytes': 0}, 0x70, 0))
+        info = {'profile': 'cartridge', 'mapping': 'LoROM', 'sram_bytes': 2048, 'bytes': 0x80000}
+        self.assertEqual(ram_offset(info, 0x70, 0x0801), (3, 1))
+        self.assertEqual(ram_offset({**info, 'mapping': 'HiROM'}, 0x30, 0x6002), (3, 2))
+        # Mutable-RAM sources stay unknown.
+        writes, _ = constant_writes({'profile': 'bsx'}, {'rom': bytes.fromhex('c230a20600bd00109f045010')})
+        self.assertFalse(any(kind == 3 for kind, _, _ in writes))
 
     def test_complete_upload_stream_preserves_destinations_and_rejects_truncation(self):
         code, next_code = bytes(range(32)), bytes(range(32, 64))

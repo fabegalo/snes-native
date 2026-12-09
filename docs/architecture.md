@@ -56,7 +56,11 @@ SPC700 IPL operations bind to its separately hashed 64-byte image and address.
 original inputs, before execution. It tracks constant 65C816 registers and operand
 widths, binary arithmetic and known branch conditions, indexed writes and bounded
 generation loops, and constant MVN/MVP copies with supported ROM wiring. It tracks
-known direct-page pointer/length cells, indexed and indirect ROM reads, small
+known direct-page pointer/length cells, indexed and indirect ROM reads, absolute
+and long ROM loads (absolute data reads assume DBR equals the code's bank; a wrong
+assumption only adds a guarded variant that never matches), destinations in WRAM,
+battery cartridge RAM following the declared LoROM/HiROM masks and the BS-X SRAM
+pages (`$10-17:5000-5FFF`), with BS-X ROM read through the MCC's power-on LoROM view; small
 uploader call chains, and constant data/destination writes to the SNES audio ports.
 I/O acknowledgement loops have an analysis-only fall-through summary; no hardware
 acknowledgement, upload or state is fabricated in the native machine. It also
@@ -79,6 +83,11 @@ not change any bus write, CPU state, timing or actual upload. This is not full
 control-flow or decompression analysis. Unknown loads end constant propagation;
 loops, calls, analysis steps, variants and aggregate output have explicit budgets. `preparation.json`
 therefore records `complete: false`; no whole-game coverage proof is claimed.
+
+Whole images (cartridge and secondary-media ROM, captured RAM pages) keep direct
+offset arrays. Sparse static variants are emitted as one sorted table of
+`(memory kind, offset, expected byte)` keys searched in logarithmic time; the
+address and byte guard is unchanged.
 
 Observed hash-identified RAM images remain optional additional offline inputs.
 A genuinely missing entry still stops with exit 3 and records a bounded image.

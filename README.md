@@ -90,8 +90,10 @@ as read-only options; media that does not belong to the profile is refused:
 | Sufami Turbo | `--slot-a` / `--slot-b <Sufami Turbo cartridge>` |
 
 These profiles are experimental. Owned fixtures exercise their wiring, and the original
-Sufami Turbo BIOS has run with a supplied cartridge (see the evidence). An original
-SGB or BS-X boot is not certified. The desktop launcher does not yet pass these options.
+Sufami Turbo BIOS has run with a supplied cartridge, and the original BS-X cartridge
+reached its own town and kept its player registration across sessions, without a
+memory pack (see the evidence). Broadcast content, an original SGB boot and full
+adapter behavior are not certified. The desktop launcher does not yet pass these options.
 
 For a bounded headless session:
 
@@ -160,7 +162,7 @@ profiles (above); each still needs its own original-firmware evidence. Super FX,
 DSP-1/2/3/4, CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
 peripheral variants require independent implementation and evidence. Upstream device code or
 a shared CPU does not establish support. The original BS-X city/menu is cartridge
-software; future BS-X execution must run it, rather than fabricate a system BIOS UI.
+software; it runs from the original cartridge, and no system BIOS UI is fabricated.
 
 See [architecture and source comparison](docs/architecture.md),
 [dependency pin](deps.lock.json), [maintenance policy](AGENTS.md) and

@@ -90,8 +90,10 @@ como opções somente leitura; mídia que não pertence ao perfil é recusada:
 | Sufami Turbo | `--slot-a` / `--slot-b <cartucho Sufami Turbo>` |
 
 Esses perfis são experimentais. Fixtures próprias exercitam a ligação dos componentes, e o
-BIOS original do Sufami Turbo já rodou com um cartucho fornecido (veja as evidências).
-O boot original de SGB ou BS-X não está certificado. O launcher desktop ainda não repassa essas opções.
+BIOS original do Sufami Turbo já rodou com um cartucho fornecido, e o cartucho BS-X original
+chegou à própria cidade e manteve o cadastro do jogador entre sessões, sem memory pack
+(veja as evidências). Conteúdo de transmissão, o boot original de SGB e o comportamento
+completo dos adaptadores não estão certificados. O launcher desktop ainda não repassa essas opções.
 
 Para uma sessão limitada sem janela:
 
@@ -158,8 +160,8 @@ SGB1/SGB2, Satellaview/BS-X e Sufami Turbo têm perfis de adaptador experimentai
 (acima); cada um ainda exige evidência própria com o firmware original. Super FX, SA-1,
 DSP-1/2/3/4, CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
 implementação e evidências próprias. Código presente no upstream não comprova suporte.
-A cidade/menu BS-X pertence ao cartucho original, que deverá ser executado;
-não haverá uma interface de BIOS inventada.
+A cidade/menu BS-X pertence ao cartucho original, que é executado a partir dele;
+nenhuma interface de BIOS é inventada.
 
 Consulte a [arquitetura](docs/architecture.md), a [revisão fixada](deps.lock.json),
 as [instruções de manutenção](AGENTS.md) e os [avisos de terceiros](THIRD_PARTY_NOTICES.md).
