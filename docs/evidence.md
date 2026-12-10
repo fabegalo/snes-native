@@ -318,6 +318,20 @@ Not established: any SA-1 game (Super Mario RPG and Kirby Super Star are not ava
 locally), SA-1 DMA and character conversion, timers, IRQ/NMI between the processors,
 the bitmap BW-RAM view, MMC bank switching under load and physical timing.
 
+## 2026-12-09: cold commercial regressions after the coprocessor work
+
+`tests/preparation_smoke.py` reran the following games after the GSU, SA-1 and uPD7725
+changes. Each ran 600 frames from a fresh cache, without discovery inputs:
+
+| Game | 65C816 operations | SPC700 operations | Sample frames | Result |
+| --- | --- | --- | --- | --- |
+| Super Mario World | 8,109,513 | 2,651,437 | 238,284 nonzero | Identical to the earlier cold records |
+| Donkey Kong Country Rev 2 | 10,654,334 | 2,973,550 | 277,203 nonzero | Identical to the earlier cold records |
+| Donkey Kong Country 2 Rev 1 (new record) | 10,342,391 | 2,958,744 | 343,298 nonzero of 479,147 | — |
+
+No run had a miss or a capture. No level completion, progression save or game-UI
+save/restore was run in this pass. Gothicvania is not available locally.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.
