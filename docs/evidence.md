@@ -347,13 +347,18 @@ Pixels, input and progression were not checked in this run.
 
 ## 2026-12-10: v0.1.0-alpha.1 Windows x64 package, clean install
 
-`scripts/package.py` built `snes-native-0.1.0-alpha.1-windows-x64.zip` (about 48.5 MB,
-4,047 files, about 116 MB extracted) from the working tree. `verify_package.py` accepted it,
+`scripts/package.py` built `snes-native-0.1.0-alpha.1-windows-x64.zip` from the working tree.
+The games below ran from that build. The final candidate came from commit `9a13b45` with
+`source_dirty: false`: 48,526,590 bytes, SHA-256
+`bf78bc474ea626b6f3883fd50f836171fd39f1ff7b92ef981951fb31df456940`, 4,053 files and
+116,289,130 bytes extracted. `release_manifest.py --require windows-x64` accepted it.
+`verify_package.py` accepted each candidate,
 and it was extracted outside the repository with a private, empty `SNN_DATA_DIR`. All
 preparation used the package's own Python 3.15.2, CMake 3.31.6 and Ninja, plus the installed
 Build Tools/clang-cl. `tests/package_smoke.py --launcher` passed: the owned fixture was
 prepared cold and ran twice with its save reloaded, and two launcher automation runs passed
-(import, then restore with 5 entries and 4 ready).
+(import, then restore with 5 entries and 4 ready). On the final candidate this also checked
+save export/import and key bindings.
 
 Original inputs, each prepared cold in that data directory with no captures, then run
 headless with recorded input. A second session checked the battery save:
