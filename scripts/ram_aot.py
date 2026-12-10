@@ -7,7 +7,7 @@ import struct
 from content import sha
 
 
-WRAM, CART_RAM, GSU_CACHE = 2, 3, 16
+WRAM, CART_RAM, GSU_CACHE, SA1_IRAM = 2, 3, 16, 18
 # Boards whose ROM and save RAM follow the standard LoROM/HiROM wiring (DSP boards add I/O only).
 STANDARD = {'cartridge': 'cartridge', 'necdsp': 'cartridge'}
 
@@ -32,6 +32,14 @@ def ram_offset(info, bank, address):
         if system and 0x3100 <= address < 0x3300:
             # CPU cache window offset; discover() places it at every CBR alignment.
             return GSU_CACHE, address - 0x3100
+    if profile == 'sa1':
+        # S-CPU view: I-RAM at 00-3f,80-bf:3000-37ff; BW-RAM at 40-4f and the power-on $6000 page.
+        if system and 0x3000 <= address < 0x3800:
+            return SA1_IRAM, address - 0x3000
+        if size and 0x40 <= bank < 0x50:
+            return CART_RAM, (((bank & 15) << 16) | address) % size
+        if size and system and 0x6000 <= address < 0x8000:
+            return CART_RAM, (address - 0x6000) % size
     if profile != 'cartridge' or not size:
         return None
     # Mirrors match the BML masks in content.boards(); save sizes are powers of two.
@@ -47,6 +55,10 @@ def code_bank(info, role, offset):
     """A CPU bank that maps this source offset; absolute ROM data reads assume DBR = PBR."""
     if info.get('profile', 'cartridge') in STANDARD and info.get('mapping') == 'HiROM':
         return 0x80 | (offset >> 16) & 0x3f
+    if info.get('profile') == 'sa1':
+        # Power-on MMC: 00-3f map the first 2 MiB, 80-bf the next 2 MiB.
+        bank = offset >> 15
+        return None if role != 'rom' or bank >= 0x80 else bank if bank < 0x40 else 0x80 | (bank & 0x3f)
     base = {'rom': 0x80, 'slot-a': 0x20, 'slot-b': 0x40}.get(role)
     return None if base is None else base | (offset >> 15)
 
@@ -74,6 +86,15 @@ def rom_byte(info, sources, bank, address):
             offset = ((bank & 0x3f) << 15) | (address & 0x7fff)
         elif 0x40 <= (bank & 0x7f) < 0x60:
             offset = ((bank & 0x1f) << 16) | address
+        else:
+            return None
+        data = sources['rom']
+    elif profile == 'sa1':
+        # Power-on MMC banks (CB..FB = 0..3, LoROM mode): the SA-1 and S-CPU see the same ROM view.
+        if bank < 0xc0 and (bank & 0x7f) < 0x40 and address >= 0x8000:
+            offset = (((bank & 0x80) >> 1 | (bank & 0x3f)) << 15) | (address & 0x7fff)
+        elif bank >= 0xc0:
+            offset = ((bank & 0x3f) << 16) | address
         else:
             return None
         data = sources['rom']

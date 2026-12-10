@@ -22,8 +22,15 @@ def identify(info):
         info.update(sram_bytes=ram, battery_backed=info['cartridge_type'] & 15 in (2, 5, 6))
         info['executable_profile'] = (info['region'] in ('NTSC-J', 'NTSC-U', 'PAL') and info['mapping'] == 'LoROM'
                                       and info['bytes'] <= 0x200000 and ram <= 0x20000 and not ram & (ram - 1))
+    if chip == 'SA-1':
+        # BW-RAM from the header; battery as the pinned ares importer decides; MMC reaches 8 MiB.
+        profile = 'sa1'
+        ram = info['sram_bytes']
+        info['battery_backed'] = bool(ram) and info['cartridge_type'] & 15 in (2, 5, 6)
+        info['executable_profile'] = (info['region'] in ('NTSC-J', 'NTSC-U', 'PAL') and info['mapping'] == 'LoROM'
+                                      and info['bytes'] <= 0x800000 and ram <= 0x40000 and not ram & (ram - 1))
     info['profile'] = profile
-    if profile not in ('cartridge', 'necdsp', 'superfx'):
+    if profile not in ('cartridge', 'necdsp', 'superfx', 'sa1'):
         sizes = {'sgb1': 262144, 'sgb2': 524288, 'bsx': 1048576, 'sufami-turbo': 262144}
         info['executable_profile'] = info['region'] in ('NTSC-J', 'NTSC-U', 'PAL') and info['bytes'] == sizes[profile]
         info['sram_bytes'] = 32768 if profile == 'bsx' else 0
@@ -60,6 +67,8 @@ def board_text(info):
         return 'board: NECDSP\n' + ares_board(necdsp_board(info))
     if profile == 'superfx':
         return 'board: SUPERFX\n' + ares_board('GSU-RAM')
+    if profile == 'sa1':
+        return 'board: SA1\n' + ares_board('SA1-RAM' if info['sram_bytes'] else 'SA1')
     if profile in ('sgb1', 'sgb2'):
         return f'''board: {profile.upper()}
   memory type=ROM content=Program
@@ -170,7 +179,7 @@ def media_for(info, args):
                  for name in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info', 'dsp-firmware')}
     allowed = {'cartridge': set(), 'sgb1': {'gb-rom', 'gb-boot'}, 'sgb2': {'gb-rom', 'gb-boot'},
                'bsx': {'bs-memory', 'bs-flash', 'bs-flash-info'}, 'sufami-turbo': {'slot-a', 'slot-b'},
-               'necdsp': {'dsp-firmware'}, 'superfx': set()}[profile]
+               'necdsp': {'dsp-firmware'}, 'superfx': set(), 'sa1': set()}[profile]
     if any(path and name not in allowed for name, path in requested.items()):
         raise ValueError('secondary media does not belong to this adapter profile')
     if profile in ('sgb1', 'sgb2') and not (requested['gb-rom'] and requested['gb-boot']):

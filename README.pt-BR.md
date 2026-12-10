@@ -170,7 +170,11 @@ placa GSU-RAM e o dispositivo GSU do ares fixado, sem o despachante de opcodes d
 byte executado é vinculado offline pela sua origem física (ROM do cartucho, RAM do GSU ou
 linha de cache escrita pela CPU). Só um cartucho Super FX de teste próprio foi executado;
 nenhum jogo Super FX está validado (nenhum está disponível localmente), e o clock do MARIO
-Chip 1 (Star Fox) usa a suposição de 21,44 MHz do ares fixado, não qualificada. SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
+Chip 1 (Star Fox) usa a suposição de 21,44 MHz do ares fixado, não qualificada. Cartuchos
+SA-1 têm um perfil experimental `sa1`: a placa e o dispositivo SA-1 do ares fixado, com o SA-1
+executando as mesmas operações 65C816 offline da CPU principal em seu próprio contexto,
+vinculadas pelos endereços do MMC, da I-RAM e da BW-RAM. Só um cartucho SA-1 de teste próprio
+foi executado; nenhum jogo SA-1 está validado (nenhum está disponível localmente). uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
 implementação e evidências próprias. Código presente no upstream não comprova suporte.
 A cidade/menu BS-X pertence ao cartucho original, que é executado a partir dele;
 nenhuma interface de BIOS é inventada.

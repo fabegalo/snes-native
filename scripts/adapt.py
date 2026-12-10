@@ -193,6 +193,9 @@ def adapt(out):
             source = replace_once(source, old, 'bus.nativeKind[' + old[:-1] + f'] = snn::{kind}{memory};')
     for memory, kind in [('cpurom', 'CartROM'), ('cpuram', 'CartRAM')]:
         source = replace_once(source, f'      loadMap(map, superfx.{memory});', f'      bus.nativeKind[loadMap(map, superfx.{memory})] = snn::{kind};')
+    for memory, name, kind in [('ROM', 'rom', 'SA1MMC'), ('BWRAM', 'bwram', 'SA1BWRAM'), ('IRAM', 'iram', 'SA1IRAM')]:
+        old = f'      loadMap(map, std::bind_front(&SA1::{memory}::readCPU, &sa1.{name}), std::bind_front(&SA1::{memory}::writeCPU, &sa1.{name}));'
+        source = replace_once(source, old, '      bus.nativeKind[' + old.strip()[:-1] + f'] = snn::{kind};')
     put('cartridge-load.inc', source, origin)
     origin = 'ares/sfc/cartridge/cartridge.cpp'
     source = includes(read(origin), 'ares/sfc/cartridge')

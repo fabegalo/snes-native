@@ -77,17 +77,88 @@ def adapt_family(read, put, includes, replace_once, out, ares):
                            (out / 'superfx-memory.inc').as_posix())
     put('superfx-native.inc', superfx, origin)
     source = replace_once(source, (ares / origin).as_posix(), (out / 'superfx-native.inc').as_posix())
-    put('coprocessor.cpp', '#include "aot.hpp"\n' + source, origin)
+    # SA-1 is a WDC65816 in ares: the generated mode variants serve it; only its instruction
+    # step is offline-bound. Its address queries follow SA1::read, the MMC and the S-CPU maps.
+    sa1 = {name: read('ares/sfc/coprocessor/sa1/' + name) for name in ('memory.cpp', 'rom.cpp', 'bwram.cpp')}
+    for name, anchor in [('memory.cpp', 'if((address & 0x40fe00) == 0x002200'),
+                         ('memory.cpp', 'if(address.bit(22) && address.bit(21)) return r.mdr = bwram.readBitmap(address, data);'),
+                         ('memory.cpp', 'if(address.bit(22)) return r.mdr = bwram.readLinear(address, data);'),
+                         ('memory.cpp', '|| (address & 0x40f800) == 0x003000  //00-3f,80-bf:3000-37ff'),
+                         ('rom.cpp', 'address = (address & 0x800000) >> 2 | (address & 0x3f0000) >> 1 | address & 0x007fff;'),
+                         ('rom.cpp', 'if((address & 0x400000) && bsmemory.size()) return bsmemory.read(address, 0x00);'),
+                         ('rom.cpp', 'if(lo && sa1.io.cbmode == 0) return read(address);\n    return read(sa1.io.cb << 20 | address & 0x0fffff);'),
+                         ('rom.cpp', 'if(lo && sa1.io.fbmode == 0) return read(address);\n    return read(sa1.io.fb << 20 | address & 0x0fffff);'),
+                         ('bwram.cpp', 'address = sa1.io.sbm * 0x2000 + (address & 0x1fff);'),
+                         ('bwram.cpp', 'if(sa1.io.sw46 == 0) {\n    //$40-43:0000-ffff x  32 projection\n    address = (sa1.io.cbm & 0x1f) * 0x2000 + (address & 0x1fff);')]:
+        if anchor not in sa1[name]:
+            raise ValueError('upstream adaptation anchor changed: SA-1 ' + name)
+    origin = 'ares/sfc/coprocessor/sa1/sa1.cpp'
+    query = '''
+auto SA1::nativeAddress(n24 address) -> snn::CodeAddress {
+  if((address & 0x40fe00) == 0x002200) return {};
+  if((address & 0x408000) == 0x008000 || (address & 0xc00000) == 0xc00000) {
+    if((address & 0x408000) == 0x008000) address = (address & 0x800000) >> 2 | (address & 0x3f0000) >> 1 | address & 0x007fff;
+    return nativeCPU(snn::SA1MMC, address);
+  }
+  if((address & 0x40e000) == 0x006000 || (address & 0xe00000) == 0x400000 || (address & 0xf00000) == 0x600000) {
+    if(address.bit(22) && address.bit(21)) return {};  //bitmap view: not executable
+    if(!address.bit(22)) {
+      if(io.sw46) return {};
+      address = (io.cbm & 0x1f) * 0x2000 + (address & 0x1fff);
+    }
+    if(!bwram.size()) return {};
+    return {snn::CartRAM, bus.mirror(address, bwram.size())};
+  }
+  if((address & 0x40f800) == 0x000000 || (address & 0x40f800) == 0x003000) return nativeCPU(snn::SA1IRAM, address);
+  return {};
+}
+
+auto SA1::nativeCPU(u32 kind, n24 address) -> snn::CodeAddress {
+  if(kind == snn::SA1IRAM) {
+    if(!iram.size()) return {};
+    return {snn::SA1IRAM, bus.mirror(address, iram.size())};
+  }
+  if(kind == snn::SA1BWRAM) {
+    if(address < 0x2000) address = io.sbm * 0x2000 + (address & 0x1fff);
+    if(bwram.dma || !bwram.size()) return {};
+    return {snn::CartRAM, bus.mirror(address, bwram.size())};
+  }
+  if((address & 0xffffe0) == 0x007fe0) return {};  //vector override window
+  bool lo = address < 0x400000;
+  address &= 0x3fffff;
+  bool mode = false;
+  u32 bank = 0;
+  switch(address >> 20) {
+  case 0: mode = io.cbmode; bank = io.cb; break;
+  case 1: mode = io.dbmode; bank = io.db; break;
+  case 2: mode = io.ebmode; bank = io.eb; break;
+  default: mode = io.fbmode; bank = io.fb; break;
+  }
+  if(!lo || mode) address = bank << 20 | address & 0x0fffff;
+  if((address & 0x400000) && bsmemory.size()) return {};
+  if(!rom.size()) return {};
+  return {snn::CartROM, bus.mirror(address, rom.size())};
+}
+'''
+    step = replace_once(read(origin), '  debugger.instruction();\n  instruction();\n}', '  debugger.instruction();\n  snn::step_sa1();\n}')
+    put('sa1-native.inc', includes(step, 'ares/sfc/coprocessor/sa1') + query, origin)
+    source = replace_once(source, (ares / origin).as_posix(), (out / 'sa1-native.inc').as_posix())
+    origin = 'ares/sfc/coprocessor/sa1/sa1.hpp'
+    put('sfc/coprocessor/sa1/sa1.hpp', includes(replace_once(read(origin), 'struct SA1 : WDC65816, Thread {',
+        'struct SA1 : WDC65816, Thread {\n  auto nativeAddress(n24 address) -> snn::CodeAddress;\n'
+        '  auto nativeCPU(u32 kind, n24 address) -> snn::CodeAddress;'), 'ares/sfc/coprocessor/sa1'), origin)
+    put('coprocessor.cpp', '#include "aot.hpp"\n' + source, 'ares/sfc/coprocessor/coprocessor.cpp')
     origin = 'ares/sfc/slot/bsmemory/bsmemory.hpp'
     put('sfc/slot/bsmemory/bsmemory.hpp', includes(replace_once(read(origin), 'struct BSMemoryCartridge : Thread {',
         'struct BSMemoryCartridge : Thread {\n  bool nativeReadable() const { return ROM || mode == Mode::Flash; }'),
         'ares/sfc/slot/bsmemory'), origin)
-    for header, before, after in [
-        ('sfc/coprocessor/coprocessor.hpp', 'sfc/coprocessor/mcc/mcc.hpp', 'sfc/coprocessor/mcc/mcc.hpp'),
-        ('sfc/slot/slot.hpp', 'sfc/slot/bsmemory/bsmemory.hpp', 'sfc/slot/bsmemory/bsmemory.hpp')]:
+    for header, overlays in [
+        ('sfc/coprocessor/coprocessor.hpp', ('sfc/coprocessor/mcc/mcc.hpp', 'sfc/coprocessor/sa1/sa1.hpp')),
+        ('sfc/slot/slot.hpp', ('sfc/slot/bsmemory/bsmemory.hpp',))]:
         origin = 'ares/' + header
         source = includes(read(origin), str(('ares/' + header).rsplit('/', 1)[0]))
-        source = source.replace((ares / ('ares/' + before)).as_posix(), (out / after).as_posix())
+        for overlay in overlays:
+            source = replace_once(source, (ares / ('ares/' + overlay)).as_posix(), (out / overlay).as_posix())
         put(header, source, origin)
     origin = 'ares/sfc/slot/bsmemory/bsmemory.cpp'
     source = replace_once(read(origin), '      fp->writes(manifest);', '      fp->resize(manifest.size());\n      fp->writes(manifest);')

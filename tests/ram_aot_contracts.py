@@ -82,6 +82,20 @@ class WritableCodeContracts(unittest.TestCase):
             self.assertIn((cbr, bytes.fromhex('a077')), cache)
         self.assertEqual(len(cache), 32)
 
+    def test_sa1_iram_and_bw_ram_follow_the_power_on_mmc(self):
+        info = {'profile': 'sa1', 'mapping': 'LoROM', 'sram_bytes': 8192, 'bytes': 0x400000}
+        self.assertEqual(ram_offset(info, 0x00, 0x3005), (18, 5))
+        self.assertEqual(ram_offset(info, 0x41, 0x0003), (3, 3))
+        self.assertEqual(ram_offset(info, 0x80, 0x6004), (3, 4))
+        self.assertEqual(ram_offset(info, 0x00, 0x0005), (2, 5))  # S-CPU view: WRAM, not SA-1 I-RAM
+        # S-CPU MVN from bank $80 (MMC EB = 2: the third MiB) into I-RAM.
+        rom = bytearray(0x400000)
+        code = bytes.fromhex('c230a20080a00030a90100540080')
+        rom[:len(code)] = code
+        rom[0x200000:0x200002] = bytes.fromhex('a95a')
+        cpu, _, _ = discover(info, bytes(rom), {})
+        self.assertIn((18, 0, bytes.fromhex('a95a')), cpu)
+
     def test_complete_upload_stream_preserves_destinations_and_rejects_truncation(self):
         code, next_code = bytes(range(32)), bytes(range(32, 64))
         stream = b'\x20\x00\x00\x02' + code + b'\x20\x00\x20\x02' + next_code + b'\x00\x00\x01\x02'

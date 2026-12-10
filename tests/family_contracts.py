@@ -65,6 +65,21 @@ class FamilyContracts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'does not belong'):
                     media_for(info, SimpleNamespace(dsp_firmware=p))
 
+    def test_sa1_uses_pinned_board_and_bw_ram(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'sa1.sfc'
+            for kind, header_ram, board, battery in [(0x33, 0, 'board: SA1\n', False), (0x35, 3, 'memory type=RAM content=Save', True)]:
+                b = cartridge(kind=kind)
+                b[0x7fd5], b[0x7fd8] = 0x23, header_ram
+                p.write_bytes(b)
+                info, _ = inspect(p)
+                self.assertEqual((info['profile'], info['executable_profile']), ('sa1', True))
+                self.assertEqual((info['sram_bytes'], info['battery_backed']), (8192 if header_ram else 0, battery))
+                text = board_text(info)
+                self.assertIn(board, text)
+                self.assertIn('processor architecture=W65C816S', text)
+                self.assertIn('memory type=RAM content=Internal', text)
+
     def test_sgb1_and_sgb2_are_distinct(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'sgb.sfc'

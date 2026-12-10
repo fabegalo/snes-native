@@ -22,7 +22,7 @@ def captures_from(directory):
             if not m or m[3] != sha(data):
                 raise ValueError('capture hash mismatch: ' + p.name)
             kind, base = int(m[1]), int(m[2], 16)
-            if kind not in (2, 3, 4, 5, 8, 9, 13, 14, 15, 16) or base % 65536 or base >= 8 * 1024 * 1024 or not 0 < len(data) <= 65536:
+            if kind not in (2, 3, 4, 5, 8, 9, 13, 14, 15, 16, 18) or base % 65536 or base >= 8 * 1024 * 1024 or not 0 < len(data) <= 65536:
                 raise ValueError('invalid native discovery image: ' + p.name)
             (gsu if kind == 16 else gb if kind >= 13 else cpu).append((kind, base, data))
     return cpu, spc, gb, gsu, files
@@ -105,6 +105,11 @@ def generate(info, rom, ipl, captures, out, media=None):
                 'if(!e)snn::missing("cpu",pc);unsigned mode=(cpu.r.p.m?2:0)|(cpu.r.p.x?1:0);\n'
                 'if(cpu.nativeFetch()!=e->byte)snn::missing("cpu-fetch-guard",pc);\n'
                 '(cpu.*e->run[mode])();++snn::cpu_retired;}\n')
+        # The SA-1 is a second 65C816 with its own context and bus; it shares the prepared tables.
+        f.write('void snn::step_sa1(){unsigned pc=sa1.r.pc.d;auto e=lookup(snn::sa1_address(pc));\n'
+                'if(!e)snn::missing("sa1",pc);unsigned mode=(sa1.r.p.m?2:0)|(sa1.r.p.x?1:0);\n'
+                'if(sa1.nativeFetch()!=e->byte)snn::missing("sa1-fetch-guard",pc);\n'
+                '(sa1.*e->run[mode])();++snn::sa1_retired;}\n')
         metadata(f, info, ipl, media)
     with (out / 'spc-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
         f.write(prefix + 'struct Op { unsigned byte; void(SPC700::*run)(); };\n')

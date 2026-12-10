@@ -249,6 +249,36 @@ Not established: any Super FX game (Star Fox, Yoshi's Island and Doom are not av
 locally), MARIO Chip 1 clocking, GSU revisions, multiply-result corner cases with
 CLSR+MS0 (noted upstream), and physical timing.
 
+## 2026-12-09: native SA-1 execution
+
+The SA-1 runs the same offline 65C816 operations as the main CPU, in its own ares
+context and bus, bound through its MMC, I-RAM and BW-RAM address queries (see the
+architecture). `python tests/sa1_smoke.py` builds an owned 64 KiB SA-1 cartridge
+(ROM+RAM+battery, 8 KiB BW-RAM) on the pinned ares `SA1-RAM` board, prepares it cold
+and runs 30 frames each on the NTSC and PAL hardware paths. No capture was used.
+
+The S-CPU enables its I-RAM/BW-RAM writes, copies a routine into I-RAM with MVN
+(prepared statically as I-RAM variants), sets CRV and releases the SA-1. The SA-1,
+running from ROM through the MMC, enables its own writes, multiplies `$1234 × $5678`
+(signed) and divides 1000 by 7 (unsigned) in its arithmetic unit, stores both results
+in BW-RAM through `$40:0000`, calls the I-RAM routine with its stack in I-RAM and posts
+message 5. The S-CPU waits on SFR, then copies BW-RAM and I-RAM bytes through its
+`$6000` and `$3000` maps.
+
+| Hardware path | Result |
+| --- | --- |
+| NTSC | 471,745 native 65C816 (S-CPU) and 763,680 native SA-1 operations; no block |
+| PAL | 559,011 native 65C816 (S-CPU) and 904,955 native SA-1 operations; no block |
+
+Both persisted the same BW-RAM, equal byte for byte to the expected image
+(`60 00 26 06` product, `$5A` from I-RAM code, quotient 142, remainder 6, and the two
+S-CPU copies). The Super FX, owned WRAM, uPD7725 and four adapter fixtures reproduced
+their recorded counters after this change.
+
+Not established: any SA-1 game (Super Mario RPG and Kirby Super Star are not available
+locally), SA-1 DMA and character conversion, timers, IRQ/NMI between the processors,
+the bitmap BW-RAM view, MMC bank switching under load and physical timing.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

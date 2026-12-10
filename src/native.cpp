@@ -11,10 +11,15 @@ std::span<const std::uint8_t> memory_bytes(unsigned kind) {
   switch(kind){
   case CartROM:
     if(cartridge.has.MCC)return bytes(mcc.rom.data(),mcc.rom.size());
+    if(cartridge.has.SA1)return bytes(sa1.rom.data(),sa1.rom.size());
     if(cartridge.has.SuperFX)return bytes(superfx.rom.data(),superfx.rom.size());
     return bytes(cartridge.rom.data(),cartridge.rom.size());
   case WRAM: return bytes(cpu.wram,sizeof(cpu.wram));
-  case CartRAM: return cartridge.has.SuperFX?bytes(superfx.ram.data(),superfx.ram.size()):bytes(cartridge.ram.data(),cartridge.ram.size());
+  case CartRAM:
+    if(cartridge.has.SuperFX)return bytes(superfx.ram.data(),superfx.ram.size());
+    if(cartridge.has.SA1)return bytes(sa1.bwram.data(),sa1.bwram.size());
+    return bytes(cartridge.ram.data(),cartridge.ram.size());
+  case SA1IRAM: return bytes(sa1.iram.data(),sa1.iram.size());
   case GSUCache: return bytes(superfx.cache.buffer,sizeof(superfx.cache.buffer));
   case DownloadRAM: return bytes(mcc.psram.data(),mcc.psram.size());
   case BSMemory: return bytes(bsmemory.memory.data(),bsmemory.size());
@@ -32,10 +37,20 @@ std::span<const std::uint8_t> memory_bytes(unsigned kind) {
   }
 }
 
+static CodeAddress physical(CodeAddress address){
+  auto memory=memory_bytes(address.kind);
+  if(memory.empty() || address.offset>=memory.size())return {};
+  address.byte=memory[address.offset];
+  return address;
+}
+
+CodeAddress sa1_address(unsigned pc){return physical(SuperFamicom::sa1.nativeAddress(pc));}
+
 CodeAddress cpu_address(unsigned pc){
   using namespace SuperFamicom;
   auto address=bus.nativeCode(pc);
   if(address.kind==snn::MCC)address=mcc.nativeAddress(address.offset);
+  if(address.kind==SA1MMC || address.kind==SA1BWRAM || address.kind==SA1IRAM)address=sa1.nativeCPU(address.kind,address.offset);
   auto memory=memory_bytes(address.kind);
   if(memory.empty())return {};
   if(address.kind==SlotAROM || address.kind==SlotBROM || address.kind==SlotARAM || address.kind==SlotBRAM)

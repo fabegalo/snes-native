@@ -171,7 +171,10 @@ and GSU device, with the GSU opcode dispatcher removed; each executed byte is bo
 by its physical origin (cartridge ROM, GSU RAM or a CPU-written cache line). Only an owned
 Super FX test cartridge has run; no Super FX game is validated (none is available locally),
 and the MARIO Chip 1 clock (Star Fox) uses the pinned 21.44 MHz assumption, unqualified.
-SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
+SA-1 cartridges have an experimental `sa1` profile: the pinned ares SA-1 board and device,
+with the SA-1 running the same offline 65C816 operations as the main CPU in its own context,
+bound through its MMC, I-RAM and BW-RAM addresses. Only an owned SA-1 test cartridge has
+run; no SA-1 game is validated (none is available locally). uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
 peripheral variants require independent implementation and evidence. Upstream device code or
 a shared CPU does not establish support. The original BS-X city/menu is cartridge
 software; it runs from the original cartridge, and no system BIOS UI is fabricated.
