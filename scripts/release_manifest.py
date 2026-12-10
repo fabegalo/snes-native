@@ -50,6 +50,9 @@ def extract(archive, destination):
                 elif not item.is_dir():
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(files.read(item))
+                    mode = (item.external_attr >> 16) & 0o777
+                    if mode and os.name != 'nt':  # keep the execute bits of the macOS app
+                        target.chmod(mode)
 
 
 def main():
