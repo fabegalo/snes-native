@@ -166,7 +166,12 @@ profiles (above); each still needs its own original-firmware evidence. uPD7725 b
 wiring, your 8 KiB program+data firmware dump via `--dsp-firmware`, and every program
 address bound offline to compiled semantics; the uPD7725 interpreter is removed. Only an
 owned uPD7725 test program has run; no DSP game or Nintendo DSP firmware is validated.
-Super FX, SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
+Super FX cartridges have an experimental `superfx` profile: the pinned ares GSU-RAM board
+and GSU device, with the GSU opcode dispatcher removed; each executed byte is bound offline
+by its physical origin (cartridge ROM, GSU RAM or a CPU-written cache line). Only an owned
+Super FX test cartridge has run; no Super FX game is validated (none is available locally),
+and the MARIO Chip 1 clock (Star Fox) uses the pinned 21.44 MHz assumption, unqualified.
+SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, other documented boards, SNES Jr./SFC Jr. and
 peripheral variants require independent implementation and evidence. Upstream device code or
 a shared CPU does not establish support. The original BS-X city/menu is cartridge
 software; it runs from the original cartridge, and no system BIOS UI is fabricated.

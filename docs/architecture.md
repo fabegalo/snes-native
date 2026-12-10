@@ -53,7 +53,37 @@ the generated `dsp-guest.cpp` binds all 2,048 program addresses of the hashed fi
 to code whose field decoding is resolved at compile time. NECDSP keeps its thread,
 clock, `synchronize(cpu)` and DR/SR bus registers; each step still compares the word
 the chip holds before running its compiled entry. The firmware is a secondary medium
-in the cache identity, and the board text is copied from the pinned ares board database. Unsupported enhancement-chip profiles are refused before
+in the cache identity, and the board text is copied from the pinned ares board database.
+
+Super FX (approved 2026-12-09). The GSU overlay replaces the `GSU::instruction(n8)`
+switch with 256 generated members whose register operand is a constant; the switch
+entry stops. `SuperFX::main` keeps its thread, `step`/`synchronize(cpu)`, the R14 ROM
+buffer, the delayed RAM write buffer, RON/RAN waits, CLSR/MS0 timing, both pixel caches,
+PLOT/RPIX and the STOP IRQ; only "execute the pipeline byte" becomes `snn::step_gsu`.
+The GSU executes the byte held in its one-byte pipeline, fetched earlier from cartridge
+ROM, GSU RAM or the 512-byte instruction cache. The overlay records the physical origin
+of every fetched byte: cache lines keep the ROM/RAM offset they were filled from, bytes
+the CPU writes through `$3100-$32FF` become their own `GSUCache` kind, and the NOP that
+STOP/power load is a fixed hardware value. `gsu-guest.cpp` binds (kind, offset, byte):
+the whole hashed ROM, GSU-RAM variants (shared with the CPU's cartridge-RAM variants and
+captures) and cache variants. A miss stops with `AOT_MISS cpu=gsu` and records a bounded
+image of the origin memory. The CPU sees GSU ROM/RAM as `CartROM`/`CartRAM`; while the
+GSU owns the ROM the CPU reads its fixed vectors, so a CPU fetch there fails the guard
+instead of executing them. The board is the pinned ares `GSU-RAM` heuristic; work RAM
+follows the extended header or 32 KiB, battery as in the pinned importer, and the
+oscillator is the pinned 21.44 MHz. MARIO Chip 1 boards (Star Fox) take the CPU clock
+on hardware; that clock and every chip revision (VCR) remain unqualified.
+
+SA-1 (approved 2026-12-09, next). ares models the SA-1 as a `WDC65816` subclass, so the
+1,024 generated mode variants serve it unchanged; `SA1::main` replaces only
+`instruction()` with `snn::step_sa1`, keeping its interrupt, WAI/STP, RDYB/RESB, DMA,
+character conversion, arithmetic, timers, bus-conflict stepping and synchronization.
+Its native address query follows `SA1::read` and the MMC bank registers (ROM, 2 KiB
+IRAM, linear BW-RAM); the bitmap BW-RAM view is not executable and stops. The S-CPU's
+MMC, BW-RAM and IRAM maps get the same queries. IRAM/BW-RAM code is prepared by the
+shared static analysis and captures. It has its own retirement counter in the same machine.
+
+Unsupported enhancement-chip profiles are refused before
 execution; their upstream source being linked for the shared device definitions
 is not an enabled fallback or an AOT support claim.
 
@@ -66,7 +96,9 @@ known direct-page pointer/length cells, indexed and indirect ROM reads, absolute
 and long ROM loads (absolute data reads assume DBR equals the code's bank; a wrong
 assumption only adds a guarded variant that never matches), destinations in WRAM,
 battery cartridge RAM following the declared LoROM/HiROM masks and the BS-X SRAM
-pages (`$10-17:5000-5FFF`), with BS-X ROM read through the MCC's power-on LoROM view; small
+pages (`$10-17:5000-5FFF`), with BS-X ROM read through the MCC's power-on LoROM view; GSU
+work RAM and the CPU's GSU cache window over the GSU-RAM board's ROM views (a cache window
+byte is placed at all 32 possible CBR alignments, since CBR is unknown offline); small
 uploader call chains, and constant data/destination writes to the SNES audio ports.
 I/O acknowledgement loops have an analysis-only fall-through summary; no hardware
 acknowledgement, upload or state is fabricated in the native machine. It also

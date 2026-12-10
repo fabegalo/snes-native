@@ -123,6 +123,35 @@ def adapt(out):
                             (out / 'component/processor/upd96050/upd96050.hpp').as_posix())
     put('upd96050.cpp', '#include "aot.hpp"\n' + source, origin)
 
+    # GSU (Super FX): the opcode switch is removed; each opcode byte becomes a member whose
+    # register operand is a constant. The pipeline byte keeps its physical origin for binding.
+    table = read('ares/component/processor/gsu/instruction.cpp')
+    widths = {'op': 1, 'op4': 4, 'op6': 6, 'op12': 12, 'op15': 15, 'op16': 16}
+    gsu_rows = {}
+    for macro, op, name, args in re.findall(r'^\s*(op\d*)\s*\((0x[0-9a-f]{2}),\s*(\w+)(.*?)\)\s*(?://.*)?$', table, re.M):
+        for n in range(widths[macro]):
+            code = int(op, 16) + n
+            gsu_rows[code] = (name, args.removeprefix(',').strip() if macro == 'op' else f'{code & 15}')
+    if sorted(gsu_rows) != list(range(256)):
+        raise ValueError('incomplete GSU opcode table')
+    origin = 'ares/component/processor/gsu/gsu.hpp'
+    header = replace_once(read(origin), 'struct GSU {',
+        'struct GSU {\n  snn::CodeAddress nativePipe{snn::GSUFixed, 0, 1}, nativeFetched;\n'
+        '  snn::CodeAddress nativeCacheOrigin[512];\n' + ''.join(f'  auto native_{op:02x}() -> void;\n' for op in range(256)))
+    put('component/processor/gsu/gsu.hpp', includes(header, 'ares/component/processor/gsu'), origin)
+    origin = 'ares/component/processor/gsu/instructions.cpp'
+    put('gsu-instructions.inc', replace_once(read(origin), '  regs.pipeline = 0x01;  //nop\n',
+        '  regs.pipeline = 0x01;  //nop\n  nativePipe = {snn::GSUFixed, 0, 1};\n'), origin)
+    origin = 'ares/component/processor/gsu/gsu.cpp'
+    source = replace_once(read(origin), '#include "instruction.cpp"',
+        ''.join(f'auto GSU::native_{op:02x}() -> void {{ instruction{name}({args}); }}\n' for op, (name, args) in sorted(gsu_rows.items())) +
+        'auto GSU::instruction(n8) -> void { snn::missing("forbidden-gsu-interpreter", u32(regs.r[15])); }')
+    source = replace_once(source, '  regs.pipeline = 0x01;  //nop\n', '  regs.pipeline = 0x01;  //nop\n  nativePipe = {snn::GSUFixed, 0, 1};\n')
+    source = includes(source, 'ares/component/processor/gsu')
+    for name, local in [('gsu.hpp', 'component/processor/gsu/gsu.hpp'), ('instructions.cpp', 'gsu-instructions.inc')]:
+        source = replace_once(source, (ARES / 'ares/component/processor/gsu' / name).as_posix(), (out / local).as_posix())
+    put('gsu.cpp', '#include "aot.hpp"\n' + source, origin)
+
     for part, old, new in [('cpu', 'return instruction();', 'return snn::step_cpu();'),
                             ('smp', '  instruction();', '  snn::step_spc();')]:
         origin = f'ares/sfc/{part}/{part}.cpp'
@@ -162,6 +191,8 @@ def adapt(out):
         for memory in ('ROM', 'RAM'):
             old = f'loadMap(map, std::bind_front(&SufamiTurboCartridge::read{memory}, &sufamiturbo{slot}), std::bind_front(&SufamiTurboCartridge::write{memory}, &sufamiturbo{slot}));'
             source = replace_once(source, old, 'bus.nativeKind[' + old[:-1] + f'] = snn::{kind}{memory};')
+    for memory, kind in [('cpurom', 'CartROM'), ('cpuram', 'CartRAM')]:
+        source = replace_once(source, f'      loadMap(map, superfx.{memory});', f'      bus.nativeKind[loadMap(map, superfx.{memory})] = snn::{kind};')
     put('cartridge-load.inc', source, origin)
     origin = 'ares/sfc/cartridge/cartridge.cpp'
     source = includes(read(origin), 'ares/sfc/cartridge')

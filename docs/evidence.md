@@ -218,6 +218,37 @@ differing in one byte was refused by the native module before execution.
 Not established: DSP-1 firmware behavior, Super Mario Kart or any DSP game, the
 1B/2/3/4 programs, and physical timing. No DSP game or firmware is available locally.
 
+## 2026-12-09: native Super FX (GSU) execution
+
+The ares GSU opcode switch is removed in the build-local overlay; the executed pipeline
+byte is bound offline by its physical origin (see the architecture). `python
+tests/superfx_smoke.py` builds an owned 64 KiB LoROM cartridge (ROM+GSU+RAM+battery,
+32 KiB GSU RAM from the extended header) on the pinned ares `GSU-RAM` board, prepares it
+cold and runs 30 frames each on the NTSC and PAL hardware paths. No capture was used.
+
+The CPU copies its wait loop to WRAM with MVN (prepared statically), starts an owned GSU
+program in ROM and waits while the GSU owns the ROM. The GSU program runs from ROM and
+from cache lines filled from ROM: `CACHE`, `IBT`/`IWT`, `WITH`+`MULT` (5 × 7), a `LOOP`
+summing 10..1 with its delay slot, `STW` to GSU RAM, a delayed ROM-buffer `GETB`,
+`COLOR`/`PLOT` filling one pixel-cache line and one partial line flushed with read-merge,
+`RPIX` and `STOP` with its IRQ flag. The CPU then reads GSU RAM and R4 through `$3008`,
+acknowledges `$3031`, and copies 16 bytes of GSU code into the cache window; that code
+runs at the cache offset the remaining CBR selects and stores `$77`.
+
+| Hardware path | Result |
+| --- | --- |
+| NTSC | 471,683 native 65C816, 127,607 SPC700 and 87 GSU operations; no block |
+| PAL | 558,949 native 65C816, 152,604 SPC700 and 87 GSU operations; no block |
+
+Both persisted the same 32 KiB GSU RAM, equal byte for byte to the expected image:
+products and sums, `$A5` from the ROM buffer, RPIX = 2, `$80` (IRQ flag), the 2 bpp
+planes `00 FF` at `$1000` and the merged `FF BF` at `$1100`. Regressions after the change:
+the owned WRAM, uPD7725 and four adapter fixtures reproduced their recorded counters.
+
+Not established: any Super FX game (Star Fox, Yoshi's Island and Doom are not available
+locally), MARIO Chip 1 clocking, GSU revisions, multiply-result corner cases with
+CLSR+MS0 (noted upstream), and physical timing.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

@@ -36,7 +36,8 @@ static std::vector<unsigned char> readFile(const fs::path& path, std::uintmax_t 
 }
 static std::string digest(const std::vector<unsigned char>& b) { return Hash::SHA256(b).digest().data(); }
 namespace snn {
-std::uint64_t cpu_retired=0, spc_retired=0, gb_retired=0, dsp_retired=0;
+std::uint64_t cpu_retired=0, spc_retired=0, gb_retired=0, dsp_retired=0, gsu_retired=0;
+CodeAddress gsu_origin;
 bool blocked=false;
 fs::path discovery;
 static void capture(const char* prefix, const std::vector<unsigned char>& b) {
@@ -58,9 +59,9 @@ static void capture(const char* prefix, const std::vector<unsigned char>& b) {
       std::vector<unsigned char> b(65536);
       for(unsigned i=0;i<b.size();++i)b[i]=dsp.apuram[i];
       capture("spc",b);
-    } else if(!std::strcmp(name,"cpu") || !std::strcmp(name,"sm83")) {
-      auto address=!std::strcmp(name,"cpu")?snn::cpu_address(pc):snn::gb_address(pc);
-      const std::set<unsigned> writable={snn::WRAM,snn::CartRAM,snn::DownloadRAM,snn::BSMemory,snn::SlotARAM,snn::SlotBRAM,snn::GBWRAM,snn::GBHRAM,snn::GBCartRAM};
+    } else if(!std::strcmp(name,"cpu") || !std::strcmp(name,"sm83") || !std::strcmp(name,"gsu")) {
+      auto address=!std::strcmp(name,"cpu")?snn::cpu_address(pc):!std::strcmp(name,"gsu")?snn::gsu_origin:snn::gb_address(pc);
+      const std::set<unsigned> writable={snn::WRAM,snn::CartRAM,snn::DownloadRAM,snn::BSMemory,snn::SlotARAM,snn::SlotBRAM,snn::GBWRAM,snn::GBHRAM,snn::GBCartRAM,snn::GSUCache};
       if(writable.contains(address.kind)){
         auto bytes=snn::memory_bytes(address.kind);
         auto base=address.offset & ~65535u;
@@ -223,6 +224,8 @@ struct Session : ares::Platform {
     cartPak->append("program.rom",std::span<const u8>(rom));
     if(std::string(snn::profile())=="bsx")cartPak->append("download.ram",524288);
     if(std::string(snn::profile())=="sgb2")cartPak->setAttribute("oscillator","20971520");
+    // Pinned ares assigns GSU boards a 21.44 MHz oscillator; MARIO Chip 1 clocking is unqualified.
+    if(std::string(snn::profile())=="superfx")cartPak->setAttribute("oscillator","21440000");
     loadMedia();
     if(auto size=snn::save_size()){
       std::vector<unsigned char> b(size,0xff);
@@ -242,9 +245,9 @@ struct Session : ares::Platform {
     slot->allocate();slot->connect();
     auto& c=SuperFamicom::cartridge;
     std::string profile=snn::profile();
-    bool sgb=profile=="sgb1" || profile=="sgb2",bsx=profile=="bsx",sufami=profile=="sufami-turbo",dsp=profile=="necdsp";
-    auto& program=bsx?SuperFamicom::mcc.rom:c.rom;
-    if(!program || program.size()!=rom.size() || c.has.SA1 || c.has.SuperFX || bool(c.has.NECDSP)!=dsp || (dsp && SuperFamicom::necdsp.revision!=SuperFamicom::NECDSP::Revision::uPD7725) || c.has.HitachiDSP || c.has.ARMDSP || bool(c.has.ICD)!=sgb || bool(c.has.MCC)!=bsx || bool(c.has.SufamiTurboSlotA)!=sufami)
+    bool sgb=profile=="sgb1" || profile=="sgb2",bsx=profile=="bsx",sufami=profile=="sufami-turbo",dsp=profile=="necdsp",gsu=profile=="superfx";
+    auto& program=bsx?SuperFamicom::mcc.rom:gsu?SuperFamicom::superfx.rom:c.rom;
+    if(!program || program.size()!=rom.size() || c.has.SA1 || bool(c.has.SuperFX)!=gsu || (gsu && SuperFamicom::superfx.ram.size()!=snn::save_size()) || bool(c.has.NECDSP)!=dsp || (dsp && SuperFamicom::necdsp.revision!=SuperFamicom::NECDSP::Revision::uPD7725) || c.has.HitachiDSP || c.has.ARMDSP || bool(c.has.ICD)!=sgb || bool(c.has.MCC)!=bsx || bool(c.has.SufamiTurboSlotA)!=sufami)
       throw std::runtime_error("Unexpected or unsupported cartridge hardware");
     if(sgb){
       auto slot=SuperFamicom::icd.node->find<Node::Port>("Cartridge Slot");
@@ -336,7 +339,7 @@ static int run(int argc,char** argv){
     std::ostringstream result;
     result<<"{\"contract\":"<<snn::contract_version<<",\"rom_sha256\":\""<<snn::rom_sha256()
           <<"\",\"blocked\":"<<(snn::blocked?"true":"false")<<",\"frames\":"<<h.frames
-          <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired<<",\"gb_native\":"<<snn::gb_retired<<",\"dsp_native\":"<<snn::dsp_retired
+          <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired<<",\"gb_native\":"<<snn::gb_retired<<",\"dsp_native\":"<<snn::dsp_retired<<",\"gsu_native\":"<<snn::gsu_retired
           <<",\"profile\":\""<<snn::profile()<<'"'
           <<",\"audio_samples\":"<<h.samples<<",\"nonzero_audio\":"<<h.nonzero_audio
           <<",\"input_polls\":"<<h.input_polls<<",\"pressed_polls\":"<<s.pressedPolls

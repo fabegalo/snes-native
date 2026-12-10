@@ -165,7 +165,12 @@ SGB1/SGB2, Satellaview/BS-X e Sufami Turbo têm perfis de adaptador experimentai
 fixado, o seu dump de firmware de 8 KiB (programa+dados) via `--dsp-firmware` e cada
 endereço do programa vinculado offline a semântica compilada; o interpretador do uPD7725
 foi removido. Só um programa uPD7725 próprio foi executado; nenhum jogo DSP nem firmware
-DSP da Nintendo está validado. Super FX, SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
+DSP da Nintendo está validado. Cartuchos Super FX têm um perfil experimental `superfx`: a
+placa GSU-RAM e o dispositivo GSU do ares fixado, sem o despachante de opcodes do GSU; cada
+byte executado é vinculado offline pela sua origem física (ROM do cartucho, RAM do GSU ou
+linha de cache escrita pela CPU). Só um cartucho Super FX de teste próprio foi executado;
+nenhum jogo Super FX está validado (nenhum está disponível localmente), e o clock do MARIO
+Chip 1 (Star Fox) usa a suposição de 21,44 MHz do ares fixado, não qualificada. SA-1, uPD96050 (ST010/ST011), CX4, S-DD1, SPC7110, outros chips, SNES Jr./SFC Jr. e periféricos exigem
 implementação e evidências próprias. Código presente no upstream não comprova suporte.
 A cidade/menu BS-X pertence ao cartucho original, que é executado a partir dele;
 nenhuma interface de BIOS é inventada.

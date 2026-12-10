@@ -48,6 +48,23 @@ class FamilyContracts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, '8192'):
                     media_for(info, SimpleNamespace(dsp_firmware=firmware))
 
+    def test_super_fx_uses_pinned_gsu_board_and_work_ram(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'gsu.sfc'
+            for kind, ext, ram, battery in [(0x13, None, 32768, False), (0x15, 6, 65536, True)]:
+                b = cartridge(kind=kind)
+                if ext:
+                    b[0x7fda], b[0x7fbd] = 0x33, ext
+                p.write_bytes(b)
+                info, _ = inspect(p)
+                self.assertEqual((info['profile'], info['executable_profile']), ('superfx', True))
+                self.assertEqual((info['sram_bytes'], info['battery_backed']), (ram, battery))
+                text = board_text(info)
+                self.assertTrue(text.startswith('board: SUPERFX\n  processor architecture=GSU'))
+                self.assertIn('70-71,f0-f1:0000-ffff', text)
+                with self.assertRaisesRegex(ValueError, 'does not belong'):
+                    media_for(info, SimpleNamespace(dsp_firmware=p))
+
     def test_sgb1_and_sgb2_are_distinct(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'sgb.sfc'

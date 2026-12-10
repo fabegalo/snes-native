@@ -46,6 +46,37 @@ def adapt_family(read, put, includes, replace_once, out, ares):
     put('necdsp-native.inc', includes(replace_once(read(necdsp), '  exec();\n', '  snn::step_dsp();\n'),
                                       'ares/sfc/coprocessor/necdsp'), necdsp)
     source = replace_once(source, (ares / necdsp).as_posix(), (out / 'necdsp-native.inc').as_posix())
+    # Super FX keeps its thread, clocks, buffers and bus arbitration; only the executed pipeline
+    # byte is offline-bound. Each fetched byte records the physical memory it came from.
+    origin = 'ares/sfc/coprocessor/superfx/memory.cpp'
+    memory = read(origin)
+    for anchor in ('if((address & 0xc00000) == 0x000000) {', 'return rom.read((((address & 0x3f0000) >> 1) | (address & 0x7fff)) & romMask);',
+                   'if((address & 0xe00000) == 0x400000) {', 'return rom.read(address & romMask);',
+                   'if((address & 0xfe0000) == 0x700000) {', 'return ram.read(address & ramMask);'):
+        if anchor not in memory.split('auto SuperFX::write(')[0]:
+            raise ValueError('upstream adaptation anchor changed: SuperFX::read ' + anchor)
+    where = ('  auto nativeOrigin = [&](n24 address) -> snn::CodeAddress {\n'
+             '    if((address & 0xc00000) == 0x000000) return {snn::CartROM, u32((((address & 0x3f0000) >> 1) | (address & 0x7fff)) & romMask)};\n'
+             '    if((address & 0xe00000) == 0x400000) return {snn::CartROM, u32(address & romMask)};\n'
+             '    if((address & 0xfe0000) == 0x700000) return {snn::CartRAM, u32(address & ramMask)};\n'
+             '    return {};\n  };\n')
+    memory = replace_once(memory, 'auto SuperFX::readOpcode(n16 address) -> n8 {\n', 'auto SuperFX::readOpcode(n16 address) -> n8 {\n' + where)
+    memory = replace_once(memory, '        cache.buffer[dp++] = read(sp++);',
+                          '        nativeCacheOrigin[dp] = nativeOrigin(sp);\n        cache.buffer[dp++] = read(sp++);')
+    memory = replace_once(memory, '    return cache.buffer[offset];\n  }',
+                          '    nativeFetched = nativeCacheOrigin[offset];\n    return cache.buffer[offset];\n  }')
+    memory = replace_once(memory, '  if(regs.pbr <= 0x5f) {', '  nativeFetched = nativeOrigin(regs.pbr << 16 | address);\n  if(regs.pbr <= 0x5f) {')
+    memory = replace_once(memory, '  regs.pipeline = readOpcode(regs.r[15]);', '  regs.pipeline = readOpcode(regs.r[15]);\n  nativePipe = nativeFetched;')
+    memory = replace_once(memory, '  regs.pipeline = readOpcode(++regs.r[15]);', '  regs.pipeline = readOpcode(++regs.r[15]);\n  nativePipe = nativeFetched;')
+    memory = replace_once(memory, '  cache.buffer[address] = data;', '  cache.buffer[address] = data;\n  nativeCacheOrigin[address] = {snn::GSUCache, u32(address)};')
+    put('superfx-memory.inc', memory, origin)
+    origin = 'ares/sfc/coprocessor/superfx/superfx.cpp'
+    superfx = replace_once(read(origin), '  auto opcode = peekpipe();\n  debugger.instruction();\n  instruction(opcode);',
+                           '  auto origin = nativePipe;\n  auto opcode = peekpipe();\n  debugger.instruction();\n  snn::step_gsu(origin, opcode);')
+    superfx = replace_once(includes(superfx, 'ares/sfc/coprocessor/superfx'), (ares / 'ares/sfc/coprocessor/superfx/memory.cpp').as_posix(),
+                           (out / 'superfx-memory.inc').as_posix())
+    put('superfx-native.inc', superfx, origin)
+    source = replace_once(source, (ares / origin).as_posix(), (out / 'superfx-native.inc').as_posix())
     put('coprocessor.cpp', '#include "aot.hpp"\n' + source, origin)
     origin = 'ares/sfc/slot/bsmemory/bsmemory.hpp'
     put('sfc/slot/bsmemory/bsmemory.hpp', includes(replace_once(read(origin), 'struct BSMemoryCartridge : Thread {',

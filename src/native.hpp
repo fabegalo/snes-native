@@ -5,7 +5,8 @@ namespace snn {
 enum MemoryKind : unsigned {
   Unknown, CartROM, WRAM, CartRAM, DownloadRAM, BSMemory,
   SlotAROM, SlotBROM, SlotARAM, SlotBRAM, MCC,
-  GBROM, GBBoot, GBWRAM, GBHRAM, GBCartRAM
+  GBROM, GBBoot, GBWRAM, GBHRAM, GBCartRAM,
+  GSUCache, GSUFixed
 };
 struct CodeAddress { unsigned kind=Unknown, offset=0, byte=0; };
 CodeAddress cpu_address(unsigned);

@@ -7,7 +7,7 @@ import struct
 from content import sha
 
 
-WRAM, CART_RAM = 2, 3
+WRAM, CART_RAM, GSU_CACHE = 2, 3, 16
 # Boards whose ROM and save RAM follow the standard LoROM/HiROM wiring (DSP boards add I/O only).
 STANDARD = {'cartridge': 'cartridge', 'necdsp': 'cartridge'}
 
@@ -23,6 +23,15 @@ def ram_offset(info, bank, address):
     profile, size = STANDARD.get(info.get('profile', 'cartridge'), info.get('profile')), info.get('sram_bytes', 0)
     if profile == 'bsx' and 0x10 <= bank < 0x18 and 0x5000 <= address < 0x6000:
         return CART_RAM, ((bank - 0x10) << 12) | (address & 0xfff)
+    if profile == 'superfx' and size:
+        # GSU-RAM board: 70-71,f0-f1:0000-ffff and the first 8 KiB at 00-3f,80-bf:6000-7fff.
+        if bank & 0x7f in (0x70, 0x71):
+            return CART_RAM, (((bank & 1) << 16) | address) % size
+        if system and 0x6000 <= address < 0x8000:
+            return CART_RAM, (address - 0x6000) % size
+        if system and 0x3100 <= address < 0x3300:
+            # CPU cache window offset; discover() places it at every CBR alignment.
+            return GSU_CACHE, address - 0x3100
     if profile != 'cartridge' or not size:
         return None
     # Mirrors match the BML masks in content.boards(); save sizes are powers of two.
@@ -59,6 +68,15 @@ def rom_byte(info, sources, bank, address):
             return None
         data = sources['rom']
         offset = ((bank & 0x7f) << 15) | (address & 0x7fff)
+    elif profile == 'superfx':
+        # GSU-RAM board: 00-3f,80-bf:8000-ffff (LoROM view) and 40-5f,c0-df:0000-ffff (linear).
+        if (bank & 0x7f) < 0x40 and address >= 0x8000:
+            offset = ((bank & 0x3f) << 15) | (address & 0x7fff)
+        elif 0x40 <= (bank & 0x7f) < 0x60:
+            offset = ((bank & 0x1f) << 16) | address
+        else:
+            return None
+        data = sources['rom']
     elif profile == 'cartridge' and info.get('mapping') == 'HiROM':
         if bank in (0x7e, 0x7f) or (bank & 0x7f) < 0x40 and address < 0x8000:
             return None
@@ -634,6 +652,9 @@ def discover(info, rom, media):
                              if role in ('slot-a', 'slot-b', 'bs-memory', 'bs-flash')}}
     spc_literals, transfers = set(), dict(entries=set(), sequences=set())
     writes, copies = constant_writes(info, sources, spc_literals, transfers)
+    # The cache index of a CPU window write is (offset + CBR) & 511; CBR is unknown offline.
+    writes |= {(kind, (offset + cbr) & 511, byte) for kind, offset, byte in writes if kind == GSU_CACHE
+               for cbr in range(0, 512, 16)}
     loader, loader_complete = spc_loader_writes(transfers['entries'], transfers['sequences'])
     # Pack adjacent known bytes without inventing values for holes or merging variants.
     runs = []

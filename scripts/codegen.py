@@ -10,7 +10,7 @@ def captures_from(directory):
     files = sorted(directory.glob('*.bin')) if directory.exists() else []
     if len(files) > 200 or sum(p.stat().st_size for p in files) > 1024**3:
         raise ValueError('discovery budget exceeded')
-    cpu, spc, gb = [], [], []
+    cpu, spc, gb, gsu = [], [], [], []
     for p in files:
         data = p.read_bytes()
         if p.name == 'cpu-' + sha(data) + '.bin' and len(data) == 131072:
@@ -22,10 +22,10 @@ def captures_from(directory):
             if not m or m[3] != sha(data):
                 raise ValueError('capture hash mismatch: ' + p.name)
             kind, base = int(m[1]), int(m[2], 16)
-            if kind not in (2, 3, 4, 5, 8, 9, 13, 14, 15) or base % 65536 or base >= 8 * 1024 * 1024 or not 0 < len(data) <= 65536:
+            if kind not in (2, 3, 4, 5, 8, 9, 13, 14, 15, 16) or base % 65536 or base >= 8 * 1024 * 1024 or not 0 < len(data) <= 65536:
                 raise ValueError('invalid native discovery image: ' + p.name)
-            (gb if kind >= 13 else cpu).append((kind, base, data))
-    return cpu, spc, gb, files
+            (gsu if kind == 16 else gb if kind >= 13 else cpu).append((kind, base, data))
+    return cpu, spc, gb, gsu, files
 
 
 def arrays(f, images):
@@ -82,7 +82,7 @@ def metadata(f, info, ipl, media):
 def generate(info, rom, ipl, captures, out, media=None):
     media = media or {}
     out.mkdir(parents=True, exist_ok=True)
-    cpu_images, spc_images, gb_images, files = captures_from(captures)
+    cpu_images, spc_images, gb_images, gsu_images, files = captures_from(captures)
     static_cpu, static_spc, report = discover(info, rom, media)
     static_gb = game_boy_writes(media)
     report['gb_constant_write_variants'] = len(static_gb)
@@ -135,6 +135,22 @@ def generate(info, rom, ipl, captures, out, media=None):
                 'else (gb.*e->run)();++snn::gb_retired;}\n')
     with (out / 'dsp-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
         f.write(dsp_program(media))
+    with (out / 'gsu-guest.cpp').open('w', encoding='utf-8', newline='\n') as f:
+        f.write(prefix)
+        if info.get('profile') != 'superfx':
+            f.write('void snn::step_gsu(snn::CodeAddress,unsigned){snn::missing("gsu",0);}\n')
+        else:
+            # GSU RAM shares the CPU's cartridge-RAM variants; CPU-written cache bytes are their own kind.
+            images = [i for i in cpu_images if i[0] in (1, 3)] + gsu_images
+            sparse = [i for i in static_cpu if i[0] in (3, 16)] + [(17, 0, bytes([1]))]  # STOP/power pipeline NOP
+            f.write('struct Op { unsigned byte; void(GSU::*run)(); };\n')
+            for op in sorted(set().union(*(set(data) for _, _, data in images + sparse))):
+                f.write(f'static const Op op{op}={{{op},&GSU::native_{op:02x}}};\n')
+            arrays(f, images)
+            lookup(f, images, sparse)
+            f.write('void snn::step_gsu(snn::CodeAddress a,unsigned opcode){a.byte=opcode;auto e=lookup(a);\n'
+                    'if(!e){snn::gsu_origin=a;snn::missing("gsu",unsigned(superfx.regs.pbr<<16|superfx.regs.r[15]));}\n'
+                    '(superfx.*e->run)();++snn::gsu_retired;}\n')
     return [dict(file=p.name, sha256=sha(p.read_bytes())) for p in files]
 
 

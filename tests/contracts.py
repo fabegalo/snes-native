@@ -44,9 +44,9 @@ class Contracts(unittest.TestCase):
             for mapping in ('LoROM', 'HiROM', 'ExHiROM'):
                 p.write_bytes(cartridge(mapping))
                 self.assertEqual(inspect(p)[0]['mapping'], mapping)
-            p.write_bytes(cartridge(kind=0x15))
+            p.write_bytes(cartridge(kind=0xf3))
             meta, _ = inspect(p)
-            self.assertEqual(meta['coprocessor'], 'Super FX')
+            self.assertEqual(meta['coprocessor'], 'CX4')
             self.assertFalse(meta['executable_profile'])
             p.write_bytes(b'\0' * 32768)
             with self.assertRaises(ValueError):

@@ -63,12 +63,14 @@ def inspect(path):
     if ram_shift > 9:
         raise ValueError('invalid or unsupported SRAM size exponent')
     ram = (1024 << ram_shift) if ram_shift and kind not in (0, 3, 0x13) else 0
+    # Extended header (developer $33): expansion RAM size, as the pinned ares importer reads it.
+    expansion = 1024 << (rom[offset - 3] & 7) if h[0x1a] == 0x33 and rom[offset - 3] & 7 else 0
     info = dict(path=str(path), source_sha256=sha(original), sha256=sha(rom),
                 copier_header_bytes=skip, bytes=len(rom), header_offset=offset,
                 title=h[:21].decode('ascii', errors='replace').rstrip(' \0'),
                 revision=h[0x1b], region=region or 'unknown', country_code=h[0x19],
                 mapping=mapping, map_mode=mode, cartridge_type=kind, coprocessor=chip,
-                sram_bytes=ram, battery_backed=(kind == 2 if kind in (0, 1, 2) else None), reset_vector=reset, header_checksum=checksum,
+                sram_bytes=ram, expansion_ram_bytes=expansion, battery_backed=(kind == 2 if kind in (0, 1, 2) else None), reset_vector=reset, header_checksum=checksum,
                 executable_profile=chip == 'none' and region in ('NTSC-J', 'NTSC-U', 'PAL'),
                 compatibility='identified; execution unqualified')
     from family import identify

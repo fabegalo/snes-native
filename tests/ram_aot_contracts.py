@@ -65,6 +65,23 @@ class WritableCodeContracts(unittest.TestCase):
         writes, _ = constant_writes({'profile': 'bsx'}, {'rom': bytes.fromhex('c230a20600bd00109f045010')})
         self.assertFalse(any(kind == 3 for kind, _, _ in writes))
 
+    def test_super_fx_ram_and_cpu_written_cache_are_prepared(self):
+        info = {'profile': 'superfx', 'mapping': 'LoROM', 'sram_bytes': 32768, 'bytes': 65536}
+        self.assertEqual(ram_offset(info, 0x71, 0x0002), (3, 2))
+        self.assertEqual(ram_offset(info, 0x00, 0x6001), (3, 1))
+        self.assertIsNone(ram_offset(info, 0x72, 0))
+        # REP #$30; LDX #$8100; LDY #$3100; LDA #$0001; MVN $00,$00 -> two cache window bytes.
+        rom = bytearray(65536)
+        code = bytes.fromhex('c230a20081a00031a90100540000')
+        rom[:len(code)] = code
+        rom[0x100:0x102] = bytes.fromhex('a077')
+        cpu, _, _ = discover(info, bytes(rom), {})
+        cache = {(offset, data) for kind, offset, data in cpu if kind == 16}
+        # Every CBR alignment holds the guarded bytes; holes are not filled.
+        for cbr in range(0, 512, 16):
+            self.assertIn((cbr, bytes.fromhex('a077')), cache)
+        self.assertEqual(len(cache), 32)
+
     def test_complete_upload_stream_preserves_destinations_and_rejects_truncation(self):
         code, next_code = bytes(range(32)), bytes(range(32, 64))
         stream = b'\x20\x00\x00\x02' + code + b'\x20\x00\x20\x02' + next_code + b'\x00\x00\x01\x02'

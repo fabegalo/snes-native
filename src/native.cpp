@@ -9,9 +9,13 @@ std::span<const std::uint8_t> memory_bytes(unsigned kind) {
   auto bytes=[](const n8* data,unsigned size){return std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(data),size);};
   using namespace SuperFamicom;
   switch(kind){
-  case CartROM: return cartridge.has.MCC?bytes(mcc.rom.data(),mcc.rom.size()):bytes(cartridge.rom.data(),cartridge.rom.size());
+  case CartROM:
+    if(cartridge.has.MCC)return bytes(mcc.rom.data(),mcc.rom.size());
+    if(cartridge.has.SuperFX)return bytes(superfx.rom.data(),superfx.rom.size());
+    return bytes(cartridge.rom.data(),cartridge.rom.size());
   case WRAM: return bytes(cpu.wram,sizeof(cpu.wram));
-  case CartRAM: return bytes(cartridge.ram.data(),cartridge.ram.size());
+  case CartRAM: return cartridge.has.SuperFX?bytes(superfx.ram.data(),superfx.ram.size()):bytes(cartridge.ram.data(),cartridge.ram.size());
+  case GSUCache: return bytes(superfx.cache.buffer,sizeof(superfx.cache.buffer));
   case DownloadRAM: return bytes(mcc.psram.data(),mcc.psram.size());
   case BSMemory: return bytes(bsmemory.memory.data(),bsmemory.size());
   case SlotAROM: return bytes(sufamiturboA.rom.data(),sufamiturboA.rom.size());
