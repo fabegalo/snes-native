@@ -82,26 +82,18 @@ Item {
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         }
         Rectangle {
-            anchors.centerIn: playButton
-            width: playButton.width + 10; height: width; radius: width / 2
-            visible: playButton.visible
-            color: Theme.alpha("#000000", 0.3)
-        }
-        Rectangle {
             id: playButton
             readonly property bool available: card.actionState.canPlay === true
             visible: card.hovered && available
+            // Whole pixels keep the circle round instead of antialiasing it off-centre.
+            x: Math.round((coverArt.width - width) / 2)
+            y: Math.round((coverArt.height - height) / 2)
             width: 56; height: 56; radius: 28
-            anchors.centerIn: coverArt
             scale: playMouse.containsMouse && !Theme.reduceMotion ? 1.08 : 1
             Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-            gradient: Gradient {
-                GradientStop { position: 0; color: playMouse.containsMouse ? Theme.accentAlt : Theme.accentMid }
-                GradientStop { position: 1; color: Theme.accent }
-            }
-            border.width: 2
-            border.color: Theme.alpha("#ffffff", 0.85)
-            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; name: "play"; size: 24; color: "#ffffff"; stroke: 2.4 }
+            color: playMouse.containsMouse ? "#ffffff" : Theme.alpha("#ffffff", 0.92)
+            // The filled triangle's centroid sits right of its box centre, which reads as centred.
+            Icon { anchors.centerIn: parent; name: "play-fill"; size: 26; color: Theme.accent; stroke: 1.5 }
             MouseArea {
                 id: playMouse
                 anchors.fill: parent

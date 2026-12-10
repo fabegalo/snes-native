@@ -49,7 +49,8 @@ QtObject {
     readonly property int fast: reduceMotion ? 0 : 130
     readonly property int normal: reduceMotion ? 0 : 220
 
-    function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
+    // Accepts colour values and "#rrggbb" strings; a string has no .r/.g/.b and drew black.
+    function alpha(c, a) { const q = Qt.lighter(c, 1); return Qt.rgba(q.r, q.g, q.b, a) }
     function hex(c) { return c.toString().slice(1, 7) }
     // Texts produced by the backend and the importer are English; the catalog translates them.
     function tr(text) { return text ? qsTranslate("Backend", text) : "" }

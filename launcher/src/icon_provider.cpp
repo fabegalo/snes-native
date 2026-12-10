@@ -19,6 +19,7 @@ const QHash<QString, QString>& icons() {
         {QStringLiteral("folder"), QStringLiteral(R"(<path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>)")},
         {QStringLiteral("disc"), QStringLiteral(R"(<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/><path d="M16.2 7.8a6 6 0 0 1 1.7 3.2"/>)")},
         {QStringLiteral("play"), QStringLiteral(R"(<path d="M8 5.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L9.2 5.1A.8.8 0 0 0 8 5.8z"/>)")},
+        {QStringLiteral("play-fill"), QStringLiteral(R"(<path fill="currentColor" d="M8 5.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L9.2 5.1A.8.8 0 0 0 8 5.8z"/>)")},
         {QStringLiteral("terminal"), QStringLiteral(R"(<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/>)")},
         {QStringLiteral("check"), QStringLiteral(R"(<path d="m5 12.5 4.5 4.5L19 7.5"/>)")},
         {QStringLiteral("check-circle"), QStringLiteral(R"(<circle cx="12" cy="12" r="8.5"/><path d="m8.2 12.3 2.6 2.6 5-5.2"/>)")},
@@ -75,7 +76,8 @@ QImage IconProvider::requestImage(const QString& id, QSize* size, const QSize& r
     if (size) *size = target;
     QImage image(target, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    const auto body = icons().value(name, icons().value(QStringLiteral("info")));
+    // Filled shapes say fill="currentColor"; resolve it to the requested tint.
+    const auto body = QString(icons().value(name, icons().value(QStringLiteral("info")))).replace(QStringLiteral("currentColor"), color);
     const QString svg = QStringLiteral(
         R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%1" stroke-width="%2" stroke-linecap="round" stroke-linejoin="round">%3</svg>)")
                             .arg(color, QString::number(stroke > 0 ? stroke : 1.75), body);
