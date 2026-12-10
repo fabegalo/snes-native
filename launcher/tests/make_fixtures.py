@@ -13,7 +13,7 @@ def cartridge(title, kind, size=32768, region=0x01, prefix=b'', serial=b''):
     header = 0x7fc0
     rom[header:header + 21] = title.ljust(21).encode('ascii')
     rom[header + 0x15] = 0x20        # LoROM
-    rom[header + 0x16] = kind        # 0x00 ROM only, 0x13 Super FX
+    rom[header + 0x16] = kind        # 0x00 ROM only, 0xf3 CX4 (no native profile)
     rom[header + 0x17] = 0x08        # 256 KiB declared (header metadata only)
     rom[header + 0x19] = region      # 0x01 NTSC-U, 0x00 NTSC-J
     if serial:
@@ -32,7 +32,7 @@ if __name__ == '__main__':
     (content / 'roms').mkdir(parents=True)
     (content / 'firmware').mkdir()
     (content / 'roms' / 'Launcher Test (USA).sfc').write_bytes(cartridge('LAUNCHER TEST', 0x00))
-    (content / 'roms' / 'Launcher Coprocessor Test (USA).sfc').write_bytes(cartridge('COPROCESSOR TEST', 0x13))
+    (content / 'roms' / 'Launcher Coprocessor Test (USA).sfc').write_bytes(cartridge('COPROCESSOR TEST', 0xf3))
     # Adapter profiles: the launcher offers their media slots; nothing here is adapter firmware.
     (content / 'roms' / 'Launcher SGB Test (Japan).sfc').write_bytes(
         cartridge('SGB TEST', 0xe3, 262144, 0x00, serial=b'TSTJ'))
