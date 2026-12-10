@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from content import inspect, sha
-from family import board_text, game_boy, sufami, media_for
+from family import ares_board, board_text, game_boy, necdsp_board, sufami, media_for
 from codegen import generate
 from contracts import cartridge
 
@@ -47,6 +47,16 @@ class FamilyContracts(unittest.TestCase):
                 firmware.write_bytes(bytes(6144))
                 with self.assertRaisesRegex(ValueError, '8192'):
                     media_for(info, SimpleNamespace(dsp_firmware=firmware))
+
+    def test_every_dsp_board_choice_wires_the_upd7725_in_pinned_ares(self):
+        chosen = {necdsp_board(dict(mapping=m, sram_bytes=r, bytes=n))
+                  for m in ('HiROM', 'LoROM') for r in (0, 2048) for n in (0x80000, 0x100000, 0x200000)}
+        self.assertEqual(chosen, {'SHVC-1K0N-01', 'SHVC-1K1B-01', 'SHVC-1B0N-(02,03,10)', 'SHVC-1B5B-02',
+                                  'SHVC-2B3B-01', None})
+        for name in chosen - {None}:
+            board = ares_board(name)
+            self.assertIn('processor architecture=uPD7725', board)
+            self.assertEqual(board.count('architecture=uPD7725'), 4, name)  # processor, program, data ROM, data RAM
 
     def test_super_fx_uses_pinned_gsu_board_and_work_ram(self):
         with tempfile.TemporaryDirectory() as d:

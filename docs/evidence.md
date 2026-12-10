@@ -215,6 +215,28 @@ without a block. The CPU passed `0xABCD` through DR, polled SR.RQM, received `0x
 (the DSP program adds `0x1234`) and stored it in battery SRAM. A firmware file
 differing in one byte was refused by the native module before execution.
 
+The same test then runs a second owned program on NTSC and PAL cartridges. After one
+input word, it returns ten results through eleven DR/RQM handshakes, all checked byte
+for byte in SRAM. The results exercise:
+
+- ADD, XOR, SHR1, XCHG and INC, plus SUB with the zero flag and JZA;
+- SBB with the cross-accumulator borrow;
+- a DEC/JNZB loop;
+- data RAM with DPINC;
+- the K×L product through M;
+- a data-ROM word through RP;
+- LCALL/RT.
+
+The NTSC run retired 471,725 65C816, 127,607 SPC700 and 3,783,615 uPD7725 operations.
+The PAL run retired 558,991, 152,604 and 4,524,778. A contract checks that every board
+`necdsp_board` selects exists in the pinned ares database, with the processor and its
+program ROM, data ROM and data RAM all wired. The boards are 1K0N, 1K1B, 1B0N, 1B5B
+and 2B3B.
+
+The cartridge header does not distinguish a ≤1 MiB LoROM board with RAM that has the
+DSP at `$20-3f` (1B5B) from one with the DSP at `$60-6f` (ares's generic `NEC-LOROM-RAM`).
+`necdsp_board` picks 1B5B, and this choice still needs an original cartridge.
+
 Not established: DSP-1 firmware behavior, Super Mario Kart or any DSP game, the
 1B/2/3/4 programs, and physical timing. No DSP game or firmware is available locally.
 
