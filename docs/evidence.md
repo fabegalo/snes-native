@@ -159,9 +159,26 @@ title rule or capture was supplied.
 
 This shows in-game persistence of the BS-X player registration through the
 cartridge's own save path. Satellite broadcasts, downloads, memory packs, the
-satellaview clock and later town locations were not exercised. Two identical
-input runs differed by tens of retired operations; that nondeterminism is not
-yet explained.
+satellaview clock and later town locations were not exercised.
+
+Two identical input runs differed by tens of retired operations. The cause is ares's
+power-on entropy. `System::power` fills WRAM, APU RAM and the S-DSP/PPU registers from
+a generator seeded by `clock()`, like the undefined power-on state of the hardware.
+
+Two runs of 600 frames from fresh private state show the effect:
+
+| Run | 65C816 operations | SPC700 operations | Nonzero sample frames |
+| --- | --- | --- | --- |
+| Default, run 1 | 12,672,799 | 2,565,850 | 355,394 |
+| Default, run 2 | 12,672,818 | 2,565,741 | 355,395 |
+| `--deterministic-entropy`, both runs | 12,672,820 | 2,565,762 | 355,393 |
+
+Both default runs had the same SRAM hash. The `--deterministic-entropy` flag sets ares's
+own `Deterministic Entropy` option, which seeds that generator with 0, and the two runs
+became identical. Normal sessions keep the default.
+
+The Satellaview `$2192` clock still reads host local time. It did not change these
+counters, but runs that reach it are not reproducible.
 
 Clean headless throughput for 3,600 BS-X frames with no competing process:
 97.1–99.1 fps for both the previous linear lookup and the new sorted-key lookup,
@@ -308,6 +325,8 @@ From the existing C++ developer environment, run `python tests/preparation_smoke
 for the owned cold-WRAM fixture. To check a supplied cartridge, pass its path, an
 optional `--input-script`, and a bounded `--frames` value. Adapter media options
 match `scripts/snes.py`. A miss fails the check immediately, without another build.
+Pass `--deterministic-entropy` to `snn-machine` when comparing the counters of two
+runs: it removes the randomized power-on state, but not host-time inputs.
 For an already prepared machine and matching authorized inputs, run:
 
 ```powershell

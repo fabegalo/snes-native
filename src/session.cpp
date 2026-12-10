@@ -316,12 +316,13 @@ struct Session : ares::Platform {
 
 static int run(int argc,char** argv){
   try{
-    if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file]");
+    if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file] [--deterministic-entropy]");
     bool headless=false;unsigned limit=0;fs::path input,mediaState;
     std::map<std::string,fs::path> media;
     for(int i=6;i<argc;++i){
       std::string arg=argv[i];
       if(arg=="--headless")headless=true;
+      else if(arg=="--deterministic-entropy")SuperFamicom::option("Deterministic Entropy","true");  // ares seeds power-on RAM/register noise with 0 instead of clock()
       else if(arg=="--media-state-dir" && i+1<argc)mediaState=hostPath(fs::u8path(argv[++i]));
       else if(arg=="--media" && i+2<argc){std::string role=argv[++i];if(!media.emplace(role,hostPath(fs::u8path(argv[++i]))).second)throw std::runtime_error("Duplicate media role");}
       else if(arg=="--input-script" && i+1<argc)input=fs::u8path(argv[++i]);
