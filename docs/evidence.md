@@ -345,6 +345,43 @@ discovery directories reached 1,200 frames: 15,120,792 native 65C816 and 5,101,1
 SPC700 operations, 958,357 stereo sample frames, 652,357 nonzero, no miss or capture.
 Pixels, input and progression were not checked in this run.
 
+## 2026-12-10: v0.1.0-alpha.1 Windows x64 package, clean install
+
+`scripts/package.py` built `snes-native-0.1.0-alpha.1-windows-x64.zip` (about 48.5 MB,
+4,047 files, about 116 MB extracted) from the working tree. `verify_package.py` accepted it,
+and it was extracted outside the repository with a private, empty `SNN_DATA_DIR`. All
+preparation used the package's own Python 3.15.2, CMake 3.31.6 and Ninja, plus the installed
+Build Tools/clang-cl. `tests/package_smoke.py --launcher` passed: the owned fixture was
+prepared cold and ran twice with its save reloaded, and two launcher automation runs passed
+(import, then restore with 5 entries and 4 ready).
+
+Original inputs, each prepared cold in that data directory with no captures, then run
+headless with recorded input. A second session checked the battery save:
+
+| Input | Prepare | Session | 65C816 / SPC700 operations | Nonzero sample frames | Pressed polls | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Super Mario World (USA) | 149 s (includes the shared hardware build) | 2,700 frames | 37,279,397 / 11,821,173 | 1,580,575 of 2,156,381 | 131 | Yoshi's House message; written save reloaded by hash |
+| Donkey Kong Country (USA) Rev 2 | 80 s | 9,000 frames | 127,287,550 / 43,880,535 | 5,931,965 of 7,188,098 | 14,241 | Game Over back to *Select a Game*; no file was saved in this script, so the save stayed unchanged |
+| Donkey Kong Country 2 (USA) Rev 1 | 72 s | 9,000 frames; 4,800 frames for the picture | 91,940,237 / 43,739,739 | 6,010,654 of 7,188,098 | 9,641 | First level on the ship at 4,800 frames; written save reloaded by hash |
+| Gothicvania v1.0.0 | 16 s | 600 frames; 200 frames for the picture | 1,761,730 / 2,254,710 | 432,094 of 479,147 | 220 | Level graphics and the attack at 200 frames; walking right ends in the original Game Over by 600 frames. No battery save |
+| BS-X (Japan) Rev 1 | 22 s | 6,200 + 3,200 frames | 110,464,867 / 26,289,503 | 4,764,406 of 4,951,780 | 224 | Registration and town; the second session loaded the written save and returned to the town |
+| Sufami Turbo BIOS + Sailor Moon S Fuwa Fuwa Panic 2 (slot A) | 25 s | 3,600 frames | 54,933,533 / 15,556,500 | 2,576,499 of 2,875,201 | 70 | Match screen of the slot-A game. No battery save |
+
+No session was blocked or missed code. Every original file kept its SHA-256, and no
+`session.lock` remained. The data directory held 76 MB of shared hardware build, 13–122 MB
+per prepared input (346 MB in total) and 64 KB of saves.
+
+An interactive package session of Super Mario World opened the window and waveOut output.
+It used a `--controls` file (Start = K, A = L) and ran 1,156 frames in 21.7 s on a shared,
+loaded host: 548,670 nonzero of 923,212 sample frames and 86 polls with buttons pressed,
+from keyboard messages posted to the window. A normal window close (WM_CLOSE) ended it.
+The save was rewritten with an unchanged hash, and no lock or `snn-machine` process remained.
+Audible sound, a physical keyboard/controller and frame pacing on an idle host were not
+judged in this pass. The launcher automation now also covers save export/import (a
+different size is refused, the previous save is backed up) and key binding/reset.
+Linux, macOS and Windows ARM64 packages were not built or run locally; they depend on the
+first CI run.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

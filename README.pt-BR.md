@@ -34,7 +34,131 @@ Saída real de sessão nativa Windows x64: Gothicvania v1.0.0, iniciado por even
 gravados do controle SNES. Homebrew de Tom D; arte CC0 adaptada de ansimuz.
 A captura demonstra a cena alcançada, não certificação do jogo completo ou do hardware.
 
-## Compilar e usar
+## Download e instalação
+
+Os pacotes são publicados em [GitHub Releases](https://github.com/fabegalo/snes-native/releases).
+A `v0.1.0-alpha.1` é uma **pré-versão alfa**: espere funcionalidades ausentes e falhas.
+Instalar não exige clone, configuração de compilador para o launcher nem conhecimento de programação.
+
+| Pacote | Situação na v0.1.0-alpha.1 |
+| --- | --- |
+| `snes-native-<versão>-windows-x64.zip` | Compilado e testado pela CI. Launcher, preparação e sessões interativas validados com software original na máquina Windows x64 do mantenedor ([evidências](docs/evidence.md)) |
+| `snes-native-<versão>-windows-arm64.zip` | Compilado e testado pela CI (cartucho de teste próprio, sem janela). Não executado em hardware ARM64: não validado |
+| `…-linux-x64.tar.gz`, `…-linux-arm64.tar.gz`, `…-macos-x64.zip`, `…-macos-arm64.zip` | Compilados e testados pela CI como candidatos, **não publicados**: esses sistemas ainda não têm adaptador interativo de janela/áudio/entrada, só sessões sem janela |
+
+Um pacote só é publicado quando a compilação, todos os testes, a verificação de conteúdo e um
+teste de instalação limpa (preparar e executar um cartucho de teste próprio) passam na CI.
+Cada arquivo tem um `.sha256`; `SHA256SUMS.txt` e `release-manifest.json` listam todos.
+
+1. Baixe o zip do Windows e confira no PowerShell:
+   `(Get-FileHash .\snes-native-0.1.0-alpha.1-windows-x64.zip -Algorithm SHA256).Hash`
+   deve ser igual ao valor do arquivo `.sha256`.
+2. Extraia para um caminho curto seu, por exemplo `C:\Games\snes-native`. A pasta do pacote
+   só é lida; ela pode ser substituída por uma versão nova a qualquer momento.
+3. Execute `snes-native.exe`. Os binários não são assinados: o Windows SmartScreen pode pedir
+   confirmação (*Mais informações → Executar assim mesmo*).
+
+### Requisitos
+
+- Windows 10 ou 11, x64 (ARM64 não validado). Uma saída de áudio para sessões interativas.
+- Para **preparar** jogos (uma vez por jogo e versão): as
+  [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  gratuitas, 2022 ou mais novas, com *Desenvolvimento para desktop com C++* e o componente
+  *Ferramentas do Clang C++ para Windows*. Os headers e bibliotecas da Microsoft não podem ser
+  redistribuídos, por isso não estão no pacote. Um LLVM em `C:\Program Files\LLVM` também é
+  detectado, ainda com as Build Tools. Python 3.15, CMake 3.31 e Ninja vêm no pacote.
+  **Configurações → Ferramentas de preparação** mostra o que foi encontrado e o que falta.
+- Disco: cerca de 120 MB para o pacote, mais os jogos preparados na pasta de dados (tamanhos
+  medidos nas [evidências](docs/evidence.md)). Testado em CPU x64 de 8 núcleos com 40 GB de RAM;
+  a primeira preparação compila o hardware compartilhado e leva vários minutos.
+
+### Primeiros passos
+
+1. **Firmware**: adicione o IPL do SPC700 (exatamente 64 bytes) extraído do seu próprio console.
+   Consoles comuns não têm outra BIOS. Nada é incluído.
+2. **Biblioteca**: *Adicionar arquivos*, *Adicionar pasta* ou arraste cartuchos `.sfc` / `.smc`
+   brutos que você possui. Os arquivos são referenciados no lugar e apenas lidos.
+3. Cartuchos adaptadores (Super Game Boy, BS-X, Sufami Turbo) e placas uPD7725: escolha a mídia
+   no painel do jogo (veja [Adaptadores](#compilar-do-código-fonte) abaixo).
+4. **Preparar** traduz o cartucho offline e compila sua máquina nativa.
+5. **Jogar** abre a janela da sessão. As teclas ficam em **Configurações → Controles**; Escape ou
+   fechar a janela encerra a sessão e grava o save.
+6. **Dados salvos**, no painel do jogo, abre, exporta ou importa o save de bateria do cartucho.
+   A importação precisa ter o mesmo tamanho; o save anterior é mantido como arquivo `.bak`.
+
+Seus dados nunca ficam na pasta do pacote. Eles estão em `%LOCALAPPDATA%\snes-native`
+(Linux `~/.local/share/snes-native`, macOS `~/Library/Application Support/snes-native`;
+`SNN_DATA_DIR` substitui): `launcher/` (biblioteca, configurações, controles), `content/`
+(pastas sugeridas de ROMs e firmware), `state/` (saves), `aot/` (máquinas preparadas e os
+últimos diagnósticos de imagem/áudio), `build/` (o hardware compartilhado compilado) e `discovery/`.
+
+### Atualizações
+
+**Sobre → Verificar atualizações** consulta o GitHub Releases por uma versão mais nova no canal
+escolhido (*Estável*, *Beta* ou *Alpha*; *Automático* segue a versão instalada). Nada é baixado
+ou instalado automaticamente. Para atualizar, extraia o pacote novo em outra pasta (ou substitua
+a antiga) e inicie: biblioteca, configurações, controles, referências de firmware e saves continuam
+na pasta de dados. As máquinas preparadas são recompiladas uma vez, pois a versão faz parte da
+chave do cache.
+
+### Compatibilidade comprovada
+
+Só o que foi medido é afirmado; as [evidências](docs/evidence.md) datadas têm os hashes,
+contadores e limites exatos. A validação desta versão usou o pacote Windows x64 extraído.
+
+| Software | Resultado |
+| --- | --- |
+| Super Mario World (USA) | Preparação a frio sem capturas; título, criação de arquivo e Yoshi's House com entrada gravada; save de bateria gravado e recarregado; o mantenedor relatou boa imagem, som audível e controles funcionando |
+| Donkey Kong Country (USA) Rev 2 | Preparação a frio; primeira fase jogada, Game Over e seleção de arquivo com entrada gravada; o mantenedor relatou boa imagem, som e controles |
+| Donkey Kong Country 2 (USA) Rev 1 | Preparação a frio; primeira fase jogada com entrada gravada |
+| Gothicvania v1.0.0 (homebrew) | Gráficos da fase, pulo/ataque e Reset do console com entrada gravada |
+| BS-X (Japão) Rev 1, cartucho original | Registro de nome e cidade; registro mantido numa nova sessão. Sem memory pack ou transmissão |
+| BIOS do Sufami Turbo com um cartucho Sufami Turbo | Do menu da BIOS até a partida do jogo do slot A com entrada gravada |
+
+Experimental, sem nenhum jogo comercial validado: uPD7725 (família DSP-1), Super FX e
+SA-1 (apenas programas de teste próprios), Super Game Boy (apenas fixture de ligação),
+transmissões e memory packs do BS-X, slot B do Sufami Turbo. Nenhum jogo está certificado
+como completo, e não se afirma fidelidade ao console físico.
+
+### Limitações conhecidas
+
+- Sessões interativas existem só no Windows; pacotes Linux e macOS não são publicados.
+- Preparar um jogo exige as Microsoft C++ Build Tools com Clang (não redistribuíveis).
+- A preparação estática não está comprovada completa para nenhum jogo. Uma sessão que alcança
+  código não preparado para com **AOT_MISS** (código 3) em vez de interpretá-lo; *Preparar* de
+  novo inclui o que foi registrado. Nada é compilado enquanto o jogo roda.
+- As teclas do teclado são configuráveis; o controle XInput 1 tem layout fixo. Controles físicos
+  e a tela de save de cada jogo não estão certificados.
+- Binários sem assinatura; sem instalador automático nem autoatualização.
+
+### Solução de problemas
+
+| Sintoma | O que fazer |
+| --- | --- |
+| *Faltam ferramentas de build C++* | Instale as Build Tools com os componentes acima e use *Configurações → Ferramentas de preparação → Verificar de novo* |
+| O primeiro *Preparar* leva minutos | Esperado: o hardware compartilhado é compilado uma vez; os jogos seguintes o reutilizam |
+| *Add the SPC700 IPL…* / *must contain exactly 64 bytes* | Adicione seu próprio dump do IPL de 64 bytes na página Firmware |
+| *AOT_MISS* ou código de saída 3 | A sessão alcançou código não preparado. *Prepare* de novo e jogue. Informe o jogo e o log |
+| *session state is locked* | Uma sessão anterior terminou de forma anormal. Depois de confirmar que nenhuma sessão está rodando, apague `session.lock` na pasta `state` do jogo |
+| *No working waveOut audio device* | Conecte ou ative uma saída de áudio e inicie de novo |
+| Erros de build citando caminhos longos | Extraia o pacote num caminho curto como `C:\Games\snes-native` |
+| O antivírus remove `snn-machine.exe` | É a máquina compilada no seu computador em `aot\`; libere a pasta de dados |
+
+O log de tarefas do launcher mostra a saída da CLI; a última imagem (`last-frame.ppm`), os
+primeiros dez segundos de áudio (`last-audio.wav`) e os contadores (`session-result.json`) ficam
+na pasta da máquina preparada em `aot\`. Eles derivam dos seus jogos: não os publique.
+
+### Licenças e atribuições
+
+Código próprio e launcher: BSD-3-Clause ([LICENSE](LICENSE)). O pacote também contém o ares
+(ISC, com seus avisos), Qt 6.8 (LGPL-3.0, ligado dinamicamente e substituível; os fontes exatos
+estão em `licenses/Qt/SOURCES.txt`), Python (PSF), CMake (BSD-3-Clause e suas bibliotecas),
+Ninja (Apache-2.0) e o runtime C++ da Microsoft (termos de redistribuição do Visual Studio).
+Veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e a pasta `licenses/` do pacote.
+Nenhuma ROM, BIOS, firmware ou tradução de software proprietário é distribuída. Super Nintendo e
+Super Famicom são marcas da Nintendo; este projeto não tem afiliação com a Nintendo.
+
+## Compilar do código-fonte
 
 Requisitos: Git, Python 3.10+, CMake 3.24+, Ninja e Clang com suporte a C++20.
 No Windows x64, também são necessários os headers/bibliotecas MSVC e o Windows SDK
@@ -101,11 +225,13 @@ Para uma sessão limitada sem janela:
 python scripts/snes.py play "content/roms/snes/seu-jogo.sfc" --headless --frames 600
 ```
 
-Teclado: setas = direcional; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
+Teclado padrão (configurável com `--controls` ou no launcher): setas = direcional; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
 Enter = Start; F1 = RESET do hardware; Escape/fechar janela = sair. O adaptador Windows
 também mapeia o controle XInput 1; validação física é separada.
 `--input-script gravacao.txt` aceita linhas `quadro-inicial quadro-final Botão`, com
-final exclusivo e nomes em inglês. Os eventos passam pelo controle original.
+final exclusivo e nomes em inglês. Os eventos passam pelo controle original. `--controls teclas.txt` aceita linhas `Botão Tecla`
+(`Start Return`, `A K`); as teclas são A–Z, 0–9, F1–F12, setas (Up/Down/Left/Right), Return,
+Space, Shift, Control, Tab e Backspace.
 
 Importações, traduções, executáveis, capturas e diagnósticos ficam em `.local/`,
 ignorada pelo Git. Saves usam `.local/state/<SHA-256 da ROM>/save.ram`, fora do cache,
@@ -134,7 +260,7 @@ Brasil. Não liga código de hardware nem AOT e não imita menu de console.
   a repassa com as opções da CLI acima; a CLI valida e informa as recusas.
 - **Preparar / Jogar** executam `snes.py prepare|play`, mostrando as etapas e a saída da CLI.
   Uma parada AOT_MISS é informada como tal. Jogar exige Windows x64.
-- A biblioteca e as configurações ficam em `.local/launcher/`. Remover uma entrada nunca apaga arquivos.
+- No código-fonte, a biblioteca e as configurações ficam em `.local/launcher/`; um pacote usa a pasta de dados (veja [Download e instalação](#download-e-instalação)). Remover uma entrada nunca apaga arquivos.
 
 Com Qt 6.4+ em `CMAKE_PREFIX_PATH`, o build do projeto o inclui (`SNN_LAUNCHER=AUTO`, o padrão,
 o ignora sem Qt; `ON` exige Qt e `OFF` o omite). Também é possível compilá-lo sozinho; no Windows,

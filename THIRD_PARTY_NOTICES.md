@@ -18,7 +18,11 @@ Retain the complete [upstream license bundle](external/ares/LICENSE), its per-fi
 notices and [qoi/qon notices](external/ares/thirdparty/qon/qoi2.h) in distributions.
 Only the targets named in CMakeLists.txt are built; the ares repository contains
 other independently licensed third-party code that is not automatically a dependency.
-No sljit/JIT library is linked by this project.
+No sljit/JIT library is linked or executed by this project. Binary packages carry an
+exported subset of the pinned ares sources, verified by Git blob id, for offline
+preparation; it includes headers that nall references: sljit (BSD-2-Clause, Copyright
+Zoltan Herczeg), xxHash (BSD-2-Clause, Copyright Yann Collet) and sse2neon (MIT,
+Copyright SSE2NEON Contributors), with their notices in the files.
 
 ## References, not dependencies
 
@@ -31,11 +35,30 @@ No sljit/JIT library is linked by this project.
 
 ## Desktop launcher
 
-The optional launcher in `launcher/` uses Qt 6 (Core, Gui, Qml, Quick, Quick Controls
-and Svg), The Qt Company and contributors, under the LGPL-3.0. It links Qt dynamically
-and is not built when Qt is absent; Qt is not vendored or fetched. A binary package
-that ships the Qt libraries must include their license texts and allow them to be
-replaced. The launcher's own code and artwork are BSD-3-Clause.
+The optional launcher in `launcher/` uses Qt 6 (Core, Gui, Network, OpenGL, Qml, Quick,
+Quick Controls, Quick Dialogs, Quick Effects, Quick Layouts, Quick Shapes, Labs
+FolderListModel and Svg, plus the image-format plugins), The Qt Company and contributors,
+under the LGPL-3.0. It links Qt dynamically and is not built when Qt is absent; Qt is not
+vendored in the repository. The launcher's own code and artwork are BSD-3-Clause.
+
+## Binary packages
+
+Release packages are built by [GitHub Actions](.github/workflows/ci.yml) from a tagged
+commit and contain, besides own code and the ares subset above:
+
+| Component | License | Notices in the package |
+| --- | --- | --- |
+| Qt 6.8.3 libraries and plugins | LGPL-3.0, with third-party code under the licenses in its `LICENSES/` | `licenses/Qt/<module>/` (license texts and `ATTRIBUTIONS.txt` from Qt's `qt_attribution.json`); `licenses/Qt/SOURCES.txt` lists the exact source archives and SHA-256 |
+| Python 3.15 embeddable distribution (Windows) | PSF License 2.0 and the licenses of its bundled libraries | `licenses/Python/LICENSE.txt` |
+| CMake 3.31 (Windows) | BSD-3-Clause and its bundled libraries (curl, libarchive, liblzma, librhash, libuv, nghttp2, zlib, zstd, KWSys) | `licenses/CMake/` |
+| Ninja (Windows) | Apache-2.0 | `licenses/Ninja/LICENSE.txt` |
+| Microsoft Visual C++ runtime DLLs (Windows) | Visual Studio redistribution terms | `licenses/Microsoft/Redist.txt` |
+
+Tool archives are downloaded from their official releases and checked against the SHA-256
+pins in [deps.lock.json](deps.lock.json). The Qt libraries are separate DLLs/shared objects
+beside the launcher and can be replaced by a compatible Qt build; Qt sources are obtainable
+from the URLs in `SOURCES.txt`. Packages do not contain the Microsoft C++ Build Tools,
+Windows SDK or LLVM; users install them to prepare games.
 
 ## Local validation inputs
 

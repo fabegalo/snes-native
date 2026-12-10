@@ -180,6 +180,32 @@ boot and communication, authentic BS-X city/content flows and more Sufami Turbo 
 its own firmware, hardware and timing evidence. Broadcast services or absent media
 must not be fabricated to claim compatibility.
 
+## Binary distribution
+
+`VERSION` is the single version source: CMake (project, launcher `LAUNCHER_VERSION`,
+`snn-machine --version` and the session result's `version`), `snes.py --version`, the
+preparation fingerprint, package names, manifests and release tags all read it.
+`scripts/package.py` builds one archive per OS/architecture on its own native CI runner.
+The archive holds the launcher, the CLI scripts, the runtime sources, an exported subset of
+the pinned ares tree (raw Git blobs listed in `external/ares-source.json`; `adapt.py`
+verifies every blob id when no `.git` exists, so build-local adaptations still start from
+the exact pin) and, on Windows, Python, CMake, Ninja and the C++ runtime from hash-pinned
+official archives. `verify_package.py` checks the exact file set, SHA-256 of every file,
+binary architecture and the absence of cartridges, firmware, saves, caches and diagnostics.
+
+A package root is identified by `package-manifest.json` and is read-only. All writable data
+goes to `SNN_DATA_DIR` (default `%LOCALAPPDATA%\snes-native`): `build/`, `aot/`, `state/`,
+`content/`, `discovery/` and `launcher/`. A new version replaces the package folder and keeps
+the data; the version in the fingerprint forces one rebuild of prepared machines. Preparation
+still runs only from the launcher or CLI before a session, never from a running machine.
+
+Keyboard bindings are a host-adapter setting: `--controls` takes `Button Key` lines and maps
+them onto the same controller port; XInput keeps a fixed map. The update check
+(`scripts/update.py`) only reads GitHub Releases and orders `alpha < beta < rc < stable`;
+it downloads nothing. A platform is published only when it has an interactive host adapter
+(Windows today) and its CI build, tests, package verification and clean-install smoke pass;
+other platforms remain CI candidates until their adapters are proposed and validated.
+
 ## Required reference comparison
 
 Consulted 2026-12-07. External status claims are not evidence for snes-native.

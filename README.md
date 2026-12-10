@@ -34,7 +34,130 @@ Actual Windows x64 native-session output: original Gothicvania v1.0.0, entered t
 recorded SNES controller events. Homebrew by Tom D; CC0 art adapted from ansimuz.
 This capture demonstrates the reached scene, not full-game or hardware certification.
 
-## Build and use
+## Download and install
+
+Packages are published on [GitHub Releases](https://github.com/fabegalo/snes-native/releases).
+`v0.1.0-alpha.1` is an **alpha pre-release**: expect missing features and failures.
+No clone, compiler setup for the launcher, or programming knowledge is needed to install it.
+
+| Package | Status in v0.1.0-alpha.1 |
+| --- | --- |
+| `snes-native-<version>-windows-x64.zip` | Built and tested by CI. Launcher, preparation and interactive sessions validated with original software on the maintainer's Windows x64 machine ([evidence](docs/evidence.md)) |
+| `snes-native-<version>-windows-arm64.zip` | Built and tested by CI (owned test cartridge, headless). Not run on ARM64 hardware: unvalidated |
+| `…-linux-x64.tar.gz`, `…-linux-arm64.tar.gz`, `…-macos-x64.zip`, `…-macos-arm64.zip` | Built and tested by CI as candidates, **not published**: these systems have no interactive window/audio/input adapter yet, only headless sessions |
+
+A package is published only when its build, all tests, the content verification and a
+clean-install smoke (prepare and run an owned test cartridge) pass in CI.
+Each archive has a `.sha256` file; `SHA256SUMS.txt` and `release-manifest.json` list them all.
+
+1. Download the Windows zip and check it, in PowerShell:
+   `(Get-FileHash .\snes-native-0.1.0-alpha.1-windows-x64.zip -Algorithm SHA256).Hash`
+   must equal the value in the `.sha256` file.
+2. Extract it to a short path you own, for example `C:\Games\snes-native`. The package
+   folder is only read; it can be replaced by a newer version at any time.
+3. Run `snes-native.exe`. The binaries are not code-signed: Windows SmartScreen may ask
+   you to confirm (*More info → Run anyway*).
+
+### Requirements
+
+- Windows 10 or 11, x64 (ARM64 unvalidated). An audio output device for interactive sessions.
+- To **prepare** games (once per game and version): the free
+  [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  2022 or newer with *Desktop development with C++* and its *C++ Clang tools for Windows*
+  component. Microsoft's headers and libraries cannot be redistributed, so they are not in
+  the package. An LLVM in `C:\Program Files\LLVM` is also detected, still with the Build Tools.
+  Python 3.15, CMake 3.31 and Ninja come with the package. **Settings → Preparation tools**
+  shows what is found and what is missing.
+- Disk: about 120 MB for the package, plus the prepared games in the data folder (see the
+  [evidence](docs/evidence.md) for measured sizes). Tested on an 8-core x64 CPU with 40 GB RAM;
+  the first preparation compiles the shared hardware and takes several minutes.
+
+### First steps
+
+1. **Firmware**: add the SPC700 IPL (exactly 64 bytes) dumped from your own console. Ordinary
+   consoles have no other BIOS. Nothing is bundled.
+2. **Library**: *Add files*, *Add folder* or drag and drop raw `.sfc` / `.smc` cartridges you own.
+   Files are referenced in place and only read.
+3. Adapter cartridges (Super Game Boy, BS-X, Sufami Turbo) and uPD7725 boards: choose their
+   media in the game panel (see [Adapters](#build-from-source) below).
+4. **Prepare** translates the cartridge offline and compiles its native machine.
+5. **Play** opens the session window. Keys are set in **Settings → Controls**; Escape or closing
+   the window ends the session and writes the save.
+6. **Save data** in the game panel opens, exports or imports the cartridge's battery save. An
+   import must have the same size; the previous save is kept as a `.bak` file.
+
+Your data never lives in the package folder. It is in `%LOCALAPPDATA%\snes-native`
+(Linux `~/.local/share/snes-native`, macOS `~/Library/Application Support/snes-native`;
+`SNN_DATA_DIR` overrides it): `launcher/` (library, settings, controls), `content/`
+(suggested ROM and firmware folders), `state/` (saves), `aot/` (prepared machines and the
+last frame/audio diagnostics), `build/` (the shared compiled hardware) and `discovery/`.
+
+### Updates
+
+**About → Check for updates** asks GitHub Releases for a newer version in the chosen channel
+(*Stable*, *Beta* or *Alpha*; *Automatic* follows the installed version). Nothing is downloaded
+or installed automatically. To update, extract the new package to a new folder (or replace the
+old one) and start it: library, settings, controls, firmware references and saves stay in the
+data folder. Prepared machines are rebuilt once, because the version is part of their cache key.
+
+### Proven compatibility
+
+Only what is measured is claimed; the dated [evidence](docs/evidence.md) has the exact hashes,
+counters and limits. Package validation for this release used the extracted Windows x64 package.
+
+| Software | Result |
+| --- | --- |
+| Super Mario World (USA) | Cold preparation without captures; title, file creation and Yoshi's House with recorded input; battery save written and reloaded; the maintainer reported good picture, audible sound and working controls |
+| Donkey Kong Country (USA) Rev 2 | Cold preparation; first level played, Game Over and file select with recorded input; the maintainer reported good picture, sound and controls |
+| Donkey Kong Country 2 (USA) Rev 1 | Cold preparation; first level played with recorded input |
+| Gothicvania v1.0.0 (homebrew) | Level graphics, jump/attack and console Reset with recorded input |
+| BS-X (Japan) Rev 1, original cartridge | Name registration and town; registration kept in a new session. No memory pack or broadcast |
+| Sufami Turbo BIOS with a Sufami Turbo cartridge | BIOS menu to the slot-A game's match with recorded input |
+
+Experimental, without any validated commercial game: uPD7725 (DSP-1 family), Super FX and
+SA-1 (owned test programs only), Super Game Boy (wiring fixture only), BS-X broadcasts and
+memory packs, Sufami Turbo slot B. No game is certified complete, and physical-console
+accuracy is not claimed.
+
+### Known limitations
+
+- Interactive sessions exist only on Windows; Linux and macOS packages are not published.
+- Preparing a game needs the Microsoft C++ Build Tools with Clang (not redistributable).
+- Static preparation is not proven complete for any game. A session that reaches unprepared
+  code stops with **AOT_MISS** (exit 3) instead of interpreting it; *Prepare* again includes
+  what was recorded. Nothing is compiled while a game runs.
+- Keyboard keys are configurable; XInput controller 1 has a fixed layout. Physical controllers
+  and the save UI of each game are not certified.
+- Unsigned binaries; no automatic installer or self-update.
+
+### Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| *C++ build tools are missing* | Install the Build Tools with the components above, then *Settings → Preparation tools → Check again* |
+| The first *Prepare* takes minutes | Expected: the shared hardware is compiled once; later games reuse it |
+| *Add the SPC700 IPL…* / *must contain exactly 64 bytes* | Add your own 64-byte IPL dump on the Firmware page |
+| *AOT_MISS* or exit code 3 | The session reached code that was not prepared. *Prepare* again, then play. Please report the game and the log |
+| *session state is locked* | A previous session ended abnormally. After making sure no session is running, delete `session.lock` in the game's `state` folder |
+| *No working waveOut audio device* | Connect or enable an audio output and start again |
+| Build errors mentioning long paths | Extract the package to a short path such as `C:\Games\snes-native` |
+| Antivirus removes `snn-machine.exe` | It is the machine compiled on your computer under `aot\`; allow the data folder |
+
+The job log of the launcher shows the CLI output; the last frame (`last-frame.ppm`), the first
+ten seconds of audio (`last-audio.wav`) and counters (`session-result.json`) are in the prepared
+machine's folder under `aot\`. They are derived from your games: do not publish them.
+
+### Licenses and attributions
+
+Own code and the launcher: BSD-3-Clause ([LICENSE](LICENSE)). The package also contains ares
+(ISC, with its bundled notices), Qt 6.8 (LGPL-3.0, linked dynamically and replaceable; the exact
+sources are listed in `licenses/Qt/SOURCES.txt`), Python (PSF), CMake (BSD-3-Clause and its bundled
+libraries), Ninja (Apache-2.0) and the Microsoft C++ runtime (Visual Studio redistribution terms).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the package's `licenses/` folder.
+No ROM, BIOS, firmware or translation of proprietary software is distributed. Super Nintendo and
+Super Famicom are trademarks of Nintendo; this project is not affiliated with Nintendo.
+
+## Build from source
 
 Requirements: Git, Python 3.10+, CMake 3.24+, Ninja and Clang with C++20 support.
 Windows x64 also requires the installed MSVC headers/libraries and Windows SDK.
@@ -101,11 +224,14 @@ For a bounded headless session:
 python scripts/snes.py play "content/roms/snes/your-game.sfc" --headless --frames 600
 ```
 
-Keyboard: arrows = D-pad; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
+Default keyboard (configurable with `--controls` or in the launcher): arrows = D-pad; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
 Enter = Start; F1 = hardware Reset; Escape/window close = exit. The Windows adapter
 also maps XInput controller 1. Physical controller behavior requires separate testing.
 `--input-script recording.txt` accepts `first-frame end-frame Button` intervals
-(end exclusive), entering through the same controller hardware.
+(end exclusive), entering through the same controller hardware. `--controls keys.txt` takes `Button Key` lines
+(`Start Return`, `A K`); keys are A–Z, 0–9, F1–F12, arrows (Up/Down/Left/Right),
+Return, Space, Shift,
+Control, Tab and Backspace.
 
 Imports, generated sources, compiled machines, discovery images, state and diagnostics
 stay in ignored `.local/`. Cartridge saves use `.local/state/<ROM SHA-256>/save.ram`,
@@ -134,7 +260,7 @@ It links no hardware or AOT code and does not imitate a console menu.
   passes them as the CLI options above; the CLI validates them and reports refusals.
 - **Prepare / Play** run `snes.py prepare|play`, showing the CLI's stages and output.
   An AOT_MISS stop is reported as such. Play needs Windows x64.
-- The library and settings live in `.local/launcher/`. Removing an entry never deletes files.
+- From source, the library and settings live in `.local/launcher/`; a package uses its data folder (see [Download and install](#download-and-install)). Removing an entry never deletes files.
 
 With Qt 6.4+ on `CMAKE_PREFIX_PATH`, the project build includes it (`SNN_LAUNCHER=AUTO`,
 the default, skips it without Qt; `ON` requires Qt, `OFF` omits it). It can also be
