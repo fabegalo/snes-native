@@ -86,7 +86,7 @@ def prepare(info, rom, args):
                     '-DPython3_EXECUTABLE=' + sys.executable,
                     '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out)], check=True)
     subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
-    shutil.copyfile(build / exe.name, exe)
+    shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX
     write_json(stamp, dict(identity=identity, executable_sha256=sha(exe.read_bytes()),
                           boards_sha256=sha((out / 'boards.bml').read_bytes()),
                           preparation=json.loads((out / 'preparation.json').read_text(encoding='utf-8')),
