@@ -332,6 +332,19 @@ changes. Each ran 600 frames from a fresh cache, without discovery inputs:
 No run had a miss or a capture. No level completion, progression save or game-UI
 save/restore was run in this pass. Gothicvania is not available locally.
 
+## 2026-12-10: static writable-code bound by bytes
+
+Preparation of The Legend of Zelda: A Link to the Past (USA), SHA-256
+`66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb`, stopped at the
+8,192-run limit: static analysis found 37,703 CPU write variants in 11,684 runs, most
+of them single bytes. Each byte is one sparse key, so the bound is now the existing
+16 MiB of candidate bytes. Zelda totals 360,086 bytes; DKC2 already used 4,974,335.
+
+Cold preparation then built the machine. A headless run with private save and
+discovery directories reached 1,200 frames: 15,120,792 native 65C816 and 5,101,184
+SPC700 operations, 958,357 stereo sample frames, 652,357 nonzero, no miss or capture.
+Pixels, input and progression were not checked in this run.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

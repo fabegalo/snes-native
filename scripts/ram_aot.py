@@ -703,7 +703,8 @@ def discover(info, rom, media):
             spc[-1] = spc[-1][0], spc[-1][1]+bytes([byte])
         else:
             spc.append((offset, bytes([byte])))
-    if len(cpu)+len(spc) > 8192 or sum(len(b) for _, _, b in cpu)+sum(len(b) for _, b in spc) > 16*1024*1024:
+    # Each byte becomes one sparse key; runs are only a grouping of those bytes.
+    if sum(len(b) for _, _, b in cpu)+sum(len(b) for _, b in spc) > 16*1024*1024:
         raise ValueError('static writable-code preparation budget exceeded')
     report = dict(method='static-input-analysis', complete=False, constant_write_variants=len(writes),
                   block_copies=copies, spc_uploads=streams,
