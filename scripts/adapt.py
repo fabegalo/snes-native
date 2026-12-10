@@ -10,14 +10,35 @@ ROOT = Path(__file__).resolve().parents[1]
 ARES = ROOT / 'external/ares'
 
 
+def blob(data):
+    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+
+def verify_pin(lock):
+    """A checkout is checked with Git; a release package against its exported Git blob ids."""
+    manifest = ROOT / 'external/ares-source.json'
+    if (ARES / '.git').exists() or not manifest.exists():
+        revision = subprocess.check_output(['git', '-C', str(ARES), 'rev-parse', 'HEAD'], text=True).strip()
+        if revision != lock['revision']:
+            raise ValueError('ares revision mismatch')
+        dirty = subprocess.check_output(['git', '-C', str(ARES), 'status', '--porcelain', '--untracked-files=all'], text=True)
+        if dirty:
+            raise ValueError('ares contains unrecorded modifications')
+        return
+    exported = json.loads(manifest.read_text(encoding='utf-8'))
+    if exported['revision'] != lock['revision']:
+        raise ValueError('ares revision mismatch')
+    present = {p.relative_to(ARES).as_posix() for p in ARES.rglob('*') if p.is_file()}
+    if present != set(exported['files']):
+        raise ValueError('ares export contains added or missing files')
+    for name, identity in exported['files'].items():
+        if blob((ARES / name).read_bytes()) != identity:
+            raise ValueError('ares file differs from the pinned revision: ' + name)
+
+
 def adapt(out):
     lock = json.loads((ROOT / 'deps.lock.json').read_text())['ares']
-    revision = subprocess.check_output(['git', '-C', str(ARES), 'rev-parse', 'HEAD'], text=True).strip()
-    if revision != lock['revision']:
-        raise ValueError('ares revision mismatch')
-    dirty = subprocess.check_output(['git', '-C', str(ARES), 'status', '--porcelain', '--untracked-files=all'], text=True)
-    if dirty:
-        raise ValueError('ares contains unrecorded modifications')
+    verify_pin(lock)
     out.mkdir(parents=True, exist_ok=True)
     receipts = {}
 

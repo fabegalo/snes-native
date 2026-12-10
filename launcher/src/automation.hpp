@@ -33,6 +33,7 @@ public:
 
 private:
     void step();
+    void check_saves();
     void wait_idle(const std::function<void()>& next, int timeout_ms = 120000);
     void capture(const QString& name);
     void run_job();

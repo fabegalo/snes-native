@@ -13,7 +13,12 @@ from codegen import generate
 from family import board_text, media_for
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL = ROOT / '.local'
+VERSION = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+# A release package keeps user data outside its own folder (the launcher sets
+# SNN_DATA_DIR), so replacing the package preserves saves, caches and settings.
+LOCAL = Path(os.environ['SNN_DATA_DIR']) if os.environ.get('SNN_DATA_DIR') else ROOT / '.local'
+BUILD = LOCAL / 'build' if os.environ.get('SNN_DATA_DIR') else ROOT / 'build'
+CONTENT = LOCAL / 'content' if os.environ.get('SNN_DATA_DIR') else ROOT / 'content'
 CONTRACT = 4
 
 
@@ -26,7 +31,7 @@ def write_json(path, value):
 
 def fingerprint(compiler):
     h = hashlib.sha256()
-    for p in sorted([ROOT / 'CMakeLists.txt', ROOT / 'deps.lock.json'] + list((ROOT / 'src').glob('*')) + list((ROOT / 'scripts').glob('*.py'))):
+    for p in sorted([ROOT / 'CMakeLists.txt', ROOT / 'deps.lock.json', ROOT / 'VERSION'] + list((ROOT / 'src').glob('*')) + list((ROOT / 'scripts').glob('*.py'))):
         h.update(p.relative_to(ROOT).as_posix().encode() + b'\0' + p.read_bytes())
     resolved = shutil.which(compiler)
     if not resolved:
@@ -74,10 +79,11 @@ def prepare(info, rom, args):
             return out, exe, discovery, media
     generate(info, rom, ipl, discovery, out, media)
     (out / 'boards.bml').write_text(board_text(info), encoding='utf-8', newline='\n')
-    build = ROOT / 'build'
+    build = BUILD
     ccompiler = 'clang-cl' if os.name == 'nt' and Path(compiler).stem == 'clang-cl' else 'clang'
     subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
                     '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
+                    '-DPython3_EXECUTABLE=' + sys.executable,
                     '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out)], check=True)
     subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
     shutil.copyfile(build / exe.name, exe)
@@ -92,11 +98,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('command', choices=['inspect', 'import', 'prepare', 'play'])
     p.add_argument('rom', type=Path)
-    p.add_argument('--ipl', type=Path, default=ROOT / 'content/firmware/spc700/ipl.rom')
+    p.add_argument('--version', action='version', version='snes-native ' + VERSION)
+    p.add_argument('--ipl', type=Path, default=CONTENT / 'firmware/spc700/ipl.rom')
     p.add_argument('--compiler')
     p.add_argument('--headless', action='store_true')
     p.add_argument('--frames', type=int)
     p.add_argument('--input-script', type=Path)
+    p.add_argument('--controls', type=Path, help='keyboard bindings: one "Button Key" pair per line')
     for role in ('gb-rom', 'gb-boot', 'slot-a', 'slot-b', 'bs-memory', 'bs-flash', 'bs-flash-info', 'dsp-firmware'):
         p.add_argument('--' + role, type=Path)
     args = p.parse_args()
@@ -145,8 +153,14 @@ def main():
             command += ['--frames', str(args.frames)]
         if args.input_script:
             command += ['--input-script', str(args.input_script.resolve(strict=True))]
+        if args.controls:
+            command += ['--controls', str(args.controls.resolve(strict=True))]
+        env = dict(os.environ)
+        if (ROOT / 'vcruntime140.dll').exists():
+            # Packaged Microsoft C++ runtime, used only when the system has none.
+            env['PATH'] = str(ROOT) + os.pathsep + env.get('PATH', '')
         print('snes-native: session started', flush=True)
-        return subprocess.run(command, cwd=ROOT).returncode
+        return subprocess.run(command, cwd=ROOT, env=env).returncode
     finally:
         for lock in reversed(locks):
             lock.unlink(missing_ok=True)

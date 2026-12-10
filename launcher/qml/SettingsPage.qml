@@ -89,6 +89,54 @@ Flickable {
             Layout.fillWidth: true
             ColumnLayout {
                 anchors.fill: parent
+                spacing: 12
+                SectionTitle {
+                    text: qsTr("Controls")
+                    iconName: "bolt"
+                    hint: qsTr("Keyboard, applied when a session starts")
+                    Layout.fillWidth: true
+                    AppButton { text: qsTr("Restore defaults"); iconName: "refresh"; compact: true; variant: "ghost"; onClicked: Launcher.resetControls() }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: Math.max(1, Math.floor(width / 300))
+                    columnSpacing: 18
+                    rowSpacing: 8
+                    Repeater {
+                        model: ["Up", "Down", "Left", "Right", "B", "A", "Y", "X", "L", "R", "Select", "Start", "Reset"]
+                        delegate: RowLayout {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Text {
+                                Layout.preferredWidth: 110
+                                text: modelData === "Reset" ? qsTr("Reset (console)") : modelData
+                                color: Theme.text
+                                font.pixelSize: Theme.bodySize - 1
+                            }
+                            AppComboBox {
+                                Layout.fillWidth: true
+                                model: Launcher.controlKeys
+                                currentIndex: Launcher.controlKeys.indexOf(Launcher.controls[modelData] || "")
+                                onActivated: Launcher.setControl(modelData, currentText)
+                            }
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Escape or closing the window ends the session. An XInput controller 1 keeps its fixed layout (Xbox A = SNES B, B = A, X = Y, Y = X).")
+                    color: Theme.textFaint
+                    font.pixelSize: Theme.captionSize + 1
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        Card {
+            Layout.fillWidth: true
+            ColumnLayout {
+                anchors.fill: parent
                 spacing: 14
                 SectionTitle {
                     text: qsTr("Library folders")
@@ -193,6 +241,25 @@ Flickable {
                 }
                 Text {
                     Layout.fillWidth: true
+                    visible: page.tools.checked === true && page.tools.buildReady !== true
+                    text: Qt.platform.os === "windows"
+                        ? qsTr("To prepare games, install the free Microsoft C++ Build Tools with the \"Desktop development with C++\" workload and its \"C++ Clang tools for Windows\" component, then press Check again. CMake, Ninja and Python come with this package.")
+                        : Qt.platform.os === "osx"
+                        ? qsTr("To prepare games, install the Xcode Command Line Tools (xcode-select --install) and CMake, Ninja and Python 3.10+ (for example with Homebrew), then press Check again.")
+                        : qsTr("To prepare games, install Clang, CMake, Ninja and Python 3.10+ from your distribution (for example: sudo apt install clang cmake ninja-build python3), then press Check again.")
+                    color: Theme.warning
+                    font.pixelSize: Theme.bodySize - 1
+                    wrapMode: Text.WordWrap
+                }
+                AppButton {
+                    visible: page.tools.checked === true && page.tools.buildReady !== true && Qt.platform.os === "windows"
+                    text: qsTr("Open the Build Tools download page")
+                    iconName: "external"
+                    compact: true
+                    onClicked: Launcher.openUrl("https://visualstudio.microsoft.com/visual-cpp-build-tools/")
+                }
+                Text {
+                    Layout.fillWidth: true
                     visible: (page.tools.environment || "").length > 0
                     text: page.tools.environment === "inherited" ? qsTr("Environment: inherited from the launcher's process")
                                                                 : qsTr("Environment: Visual Studio developer shell (%1)").arg(page.tools.environment)
@@ -239,11 +306,13 @@ Flickable {
                 anchors.fill: parent
                 spacing: 12
                 SectionTitle { text: qsTr("Storage"); iconName: "memory"; Layout.fillWidth: true }
-                InfoRow { Layout.fillWidth: true; labelWidth: 170; label: qsTr("Project checkout"); value: Launcher.root; mono: true; copyable: true }
+                InfoRow { Layout.fillWidth: true; labelWidth: 170; label: Launcher.packaged ? qsTr("Installed package") : qsTr("Project checkout"); value: Launcher.root; mono: true; copyable: true }
+                InfoRow { Layout.fillWidth: true; labelWidth: 170; label: qsTr("Saves and prepared games"); value: Launcher.cliDataDir; mono: true; copyable: true }
                 InfoRow { Layout.fillWidth: true; labelWidth: 170; label: qsTr("Library and settings"); value: Launcher.dataDir; mono: true; copyable: true }
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("Prepared machines, saves and diagnostics are written by the CLI under the checkout's ignored .local folder.")
+                    text: Launcher.packaged ? qsTr("Prepared machines, saves, firmware folders and diagnostics live outside the package, so replacing it with a newer version keeps them.")
+                                            : qsTr("Prepared machines, saves and diagnostics are written by the CLI under the checkout's ignored .local folder.")
                     color: Theme.textFaint
                     font.pixelSize: Theme.captionSize + 1
                     wrapMode: Text.WordWrap
@@ -251,7 +320,7 @@ Flickable {
                 RowLayout {
                     spacing: 10
                     AppButton { text: qsTr("Open data folder"); iconName: "folder"; compact: true; onClicked: Launcher.openFolder(Launcher.dataDir) }
-                    AppButton { text: qsTr("Open .local"); iconName: "folder"; compact: true; variant: "ghost"; onClicked: Launcher.openFolder(Launcher.root + "/.local") }
+                    AppButton { text: qsTr("Open saves and caches"); iconName: "folder"; compact: true; variant: "ghost"; onClicked: Launcher.openFolder(Launcher.cliDataDir) }
                 }
             }
         }

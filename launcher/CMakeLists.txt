@@ -6,7 +6,9 @@
 # image-format plugin, when present, decodes the project banner.
 cmake_minimum_required(VERSION 3.24)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(snes-native-launcher VERSION 0.1.0 LANGUAGES CXX)
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" SNN_VERSION LIMIT_COUNT 1)
+  string(REGEX MATCH "^[0-9]+[.][0-9]+[.][0-9]+" SNN_VERSION_CORE "${SNN_VERSION}")
+  project(snes-native-launcher VERSION ${SNN_VERSION_CORE} LANGUAGES CXX)
   set(SNN_LAUNCHER ON)
   enable_testing()
 endif()
@@ -48,7 +50,7 @@ set_target_properties(snes-native PROPERTIES
   MACOSX_BUNDLE_GUI_IDENTIFIER org.snesnative.launcher
   MACOSX_BUNDLE_BUNDLE_NAME snes-native)
 target_compile_definitions(snes-native PRIVATE
-  LAUNCHER_VERSION="${PROJECT_VERSION}"
+  LAUNCHER_VERSION="${SNN_VERSION}"
   LAUNCHER_PROJECT_ROOT="${LAUNCHER_PROJECT_ROOT}")
 target_include_directories(snes-native PRIVATE src)
 target_link_libraries(snes-native PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
@@ -111,7 +113,8 @@ if(Python3_FOUND)
     PASS_REGULAR_EXPRESSION "automation: passed" FAIL_REGULAR_EXPRESSION "automation: FAIL")
   set_tests_properties(launcher-ui-restore PROPERTIES FIXTURES_REQUIRED "launcher_content;launcher_library"
     PASS_REGULAR_EXPRESSION "automation: loaded 5 entries.*automation: passed" FAIL_REGULAR_EXPRESSION "automation: FAIL")
-  set(LAUNCHER_TEST_ENV "QT_QPA_PLATFORM=offscreen" "QT_QUICK_BACKEND=software")
+  # The CLI data (saves) of the UI tests stays inside the test directory.
+  set(LAUNCHER_TEST_ENV "QT_QPA_PLATFORM=offscreen" "QT_QUICK_BACKEND=software" "SNN_DATA_DIR=${LAUNCHER_TEST_DIR}/cli")
   if(WIN32)
     get_target_property(LAUNCHER_QT_CORE Qt6::Core IMPORTED_LOCATION_RELEASE)
     if(NOT LAUNCHER_QT_CORE)

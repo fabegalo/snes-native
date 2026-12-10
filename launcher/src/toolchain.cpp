@@ -126,7 +126,8 @@ QVariantMap Toolchain::toMap() const {
             {QStringLiteral("tools"), list}};
 }
 
-Toolchain detect_toolchain(const QString& python_override, const QString& dev_environment, const QStringList& build_tools) {
+Toolchain detect_toolchain(const QString& python_override, const QString& dev_environment, const QStringList& build_tools,
+                           const QString& root) {
     Toolchain result;
     result.checked = true;
     result.environment = QProcessEnvironment::systemEnvironment();
@@ -147,10 +148,24 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
 #else
     Q_UNUSED(dev_environment)
 #endif
+    // A release package carries pinned CMake and Ninja (and Python on Windows); they come first.
+    // An LLVM installed in its default Windows location is a fallback compiler.
+    QStringList path = result.environment.value(QStringLiteral("PATH")).split(QDir::listSeparator(), Qt::SkipEmptyParts);
+    for (const auto& relative : {QStringLiteral("tools"), QStringLiteral("tools/cmake/bin")}) {
+        const QString dir = QDir(root).filePath(relative);
+        if (QFileInfo(dir).isDir()) path.prepend(QDir::toNativeSeparators(dir));
+    }
+#ifdef Q_OS_WIN
+    const QString llvm = QDir(result.environment.value(QStringLiteral("ProgramFiles"))).filePath(QStringLiteral("LLVM/bin"));
+    if (QFileInfo::exists(QDir(llvm).filePath(QStringLiteral("clang-cl.exe")))) path.append(QDir::toNativeSeparators(llvm));
+#endif
+    result.environment.insert(QStringLiteral("PATH"), path.join(QDir::listSeparator()));
     // Python: an explicit choice, else the usual launchers. The version check also
     // rejects the Windows Store alias, which exists on PATH but is not Python.
     QList<QStringList> candidates;
+    const QString bundled = QDir(root).filePath(QStringLiteral("tools/python/python.exe"));
     if (!python_override.isEmpty()) candidates.push_back({python_override});
+    else if (QFileInfo::exists(bundled)) candidates.push_back({bundled});
     else {
 #ifdef Q_OS_WIN
         candidates = {{QStringLiteral("py"), QStringLiteral("-3")}, {QStringLiteral("python")}, {QStringLiteral("python3")}};
@@ -184,7 +199,7 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
         report.found = !report.path.isEmpty();
         if (report.found) report.version = first_line(run(report.path, {QStringLiteral("--version")}, result.environment).text);
         else if (result.problem.isEmpty())
-            result.problem = QStringLiteral("C++ build tools are missing: see the requirements in the README");
+            result.problem = QStringLiteral("C++ build tools are missing: see Settings > Preparation tools");
         result.tools.push_back(report);
     }
     return result;

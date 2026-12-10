@@ -209,6 +209,19 @@ struct Session : ares::Platform {
       inputScript.push_back(p);
     }
   }
+  // One "Button Key" pair per line, e.g. "Start Return"; unlisted buttons keep their defaults.
+  void loadControls(const fs::path& file){
+    auto bytes=readFile(file,64*1024);
+    std::istringstream in(std::string(bytes.begin(),bytes.end()));
+    const std::set<std::string> names={"Up","Down","Left","Right","A","B","X","Y","L","R","Select","Start","Reset"};
+    std::string line;
+    while(std::getline(in,line)){
+      if(line.find_first_not_of(" \r\t")==std::string::npos)continue;
+      std::string button,key,extra;std::istringstream row(line);
+      if(!(row>>button>>key)||(row>>extra)||!names.contains(button))throw std::runtime_error("Invalid controls file");
+      host.bind(button,key);
+    }
+  }
   void start(const fs::path& file,const fs::path& firmware){
     auto rom=readFile(file,8*1024*1024+512);
     if(rom.size()%32768==512)rom.erase(rom.begin(),rom.begin()+512);
@@ -316,8 +329,9 @@ struct Session : ares::Platform {
 
 static int run(int argc,char** argv){
   try{
-    if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file] [--deterministic-entropy]");
-    bool headless=false;unsigned limit=0;fs::path input,mediaState;
+    if(argc==2 && std::string(argv[1])=="--version"){std::cout<<"snes-native "<<SNN_VERSION<<'\n';return 0;}
+    if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file] [--controls file] [--deterministic-entropy]");
+    bool headless=false;unsigned limit=0;fs::path input,controls,mediaState;
     std::map<std::string,fs::path> media;
     for(int i=6;i<argc;++i){
       std::string arg=argv[i];
@@ -326,6 +340,7 @@ static int run(int argc,char** argv){
       else if(arg=="--media-state-dir" && i+1<argc)mediaState=hostPath(fs::u8path(argv[++i]));
       else if(arg=="--media" && i+2<argc){std::string role=argv[++i];if(!media.emplace(role,hostPath(fs::u8path(argv[++i]))).second)throw std::runtime_error("Duplicate media role");}
       else if(arg=="--input-script" && i+1<argc)input=fs::u8path(argv[++i]);
+      else if(arg=="--controls" && i+1<argc)controls=fs::u8path(argv[++i]);
       else if(arg=="--frames" && i+1<argc){std::string v=argv[++i];size_t used;auto n=std::stoul(v,&used);if(used!=v.size()||n<1||n>36000)throw std::runtime_error("Frame limit must be 1..36000");limit=n;}
       else throw std::runtime_error("Unknown native session argument");
     }
@@ -334,13 +349,14 @@ static int run(int argc,char** argv){
     Session s(headless);s.prepared=hostPath(fs::u8path(argv[3]));s.state=hostPath(fs::u8path(argv[5]));fs::create_directories(s.state);
     s.mediaState=mediaState.empty()?s.state/"media":mediaState;s.mediaPaths=std::move(media);
     if(!input.empty())s.loadInput(input);
+    if(!controls.empty())s.loadControls(controls);
     s.start(fs::u8path(argv[1]),fs::u8path(argv[2]));
     auto start=std::chrono::steady_clock::now();
     while(!snn::blocked && s.host.poll() && (!limit||s.host.frames<limit))s.node->run();
     s.diagnostics();s.node->unload();s.node={};if(!snn::blocked)s.save();
     auto& h=s.host;
     std::ostringstream result;
-    result<<"{\"contract\":"<<snn::contract_version<<",\"rom_sha256\":\""<<snn::rom_sha256()
+    result<<"{\"contract\":"<<snn::contract_version<<",\"version\":\""<<SNN_VERSION<<"\",\"rom_sha256\":\""<<snn::rom_sha256()
           <<"\",\"blocked\":"<<(snn::blocked?"true":"false")<<",\"frames\":"<<h.frames
           <<",\"cpu_native\":"<<snn::cpu_retired<<",\"spc_native\":"<<snn::spc_retired<<",\"gb_native\":"<<snn::gb_retired<<",\"dsp_native\":"<<snn::dsp_retired<<",\"gsu_native\":"<<snn::gsu_retired<<",\"sa1_native\":"<<snn::sa1_retired
           <<",\"profile\":\""<<snn::profile()<<'"'

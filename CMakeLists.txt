@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
-project(snes-native VERSION 0.1.0 LANGUAGES C CXX)
+# VERSION is the single release version (SemVer, e.g. 0.1.0-alpha.1).
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SNN_VERSION LIMIT_COUNT 1)
+string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" SNN_VERSION_CORE "${SNN_VERSION}")
+project(snes-native VERSION ${SNN_VERSION_CORE} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -7,7 +10,7 @@ find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 set(ARES "${CMAKE_CURRENT_SOURCE_DIR}/external/ares")
 set(ADAPT "${CMAKE_CURRENT_BINARY_DIR}/adapted")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  scripts/adapt.py scripts/family_adapt.py deps.lock.json)
+  scripts/adapt.py scripts/family_adapt.py deps.lock.json VERSION)
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/adapt.py"
   "${ADAPT}" COMMAND_ERROR_IS_FATAL ANY)
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -58,6 +61,7 @@ if(SNN_PREPARED)
     "${CMAKE_CURRENT_BINARY_DIR}/guest/spc-guest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/guest/gb-guest.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/guest/dsp-guest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/guest/gsu-guest.cpp")
   target_link_libraries(snn-machine PRIVATE snn-hardware)
+  target_compile_definitions(snn-machine PRIVATE SNN_VERSION="${SNN_VERSION}")
   if(WIN32)
     target_link_libraries(snn-machine PRIVATE user32 gdi32 winmm xinput9_1_0)
   endif()
@@ -67,7 +71,8 @@ enable_testing()
 # or AOT code. AUTO builds it when Qt is found, so headless builds need no GUI stack.
 set(SNN_LAUNCHER AUTO CACHE STRING "Desktop launcher: AUTO (when Qt 6.4+ is found), ON (require Qt) or OFF")
 set_property(CACHE SNN_LAUNCHER PROPERTY STRINGS AUTO ON OFF)
-if(NOT SNN_LAUNCHER STREQUAL "OFF")
+# Release packages carry no launcher sources: preparation builds only the machine.
+if(NOT SNN_LAUNCHER STREQUAL "OFF" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/CMakeLists.txt")
   add_subdirectory(launcher)
 endif()
 add_test(NAME content-and-aot-contracts COMMAND "${Python3_EXECUTABLE}"
@@ -76,3 +81,5 @@ add_test(NAME adapter-and-media-contracts COMMAND "${Python3_EXECUTABLE}"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/family_contracts.py")
 add_test(NAME static-writable-code-contracts COMMAND "${Python3_EXECUTABLE}"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/ram_aot_contracts.py")
+add_test(NAME release-contracts COMMAND "${Python3_EXECUTABLE}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/release_contracts.py")

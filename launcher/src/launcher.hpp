@@ -22,6 +22,11 @@
 #include <memory>
 
 namespace nl {
+// A release package (package-manifest.json beside the launcher's root) keeps user data
+// outside itself; SNN_DATA_DIR overrides. Development checkouts use <root>/.local.
+bool is_package(const QString& root);
+QString cli_data_dir(const QString& root);
+
 class Launcher : public QObject {
     Q_OBJECT
     Q_PROPERTY(nl::EntryFilterModel* games READ games CONSTANT)
@@ -32,6 +37,13 @@ class Launcher : public QObject {
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString root READ root CONSTANT)
     Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
+    Q_PROPERTY(QString cliDataDir READ cliDataDir CONSTANT)
+    Q_PROPERTY(bool packaged READ packaged CONSTANT)
+    Q_PROPERTY(QVariantMap controls READ controls NOTIFY settingsChanged)
+    Q_PROPERTY(QStringList controlKeys READ controlKeys CONSTANT)
+    Q_PROPERTY(QString updateChannel READ updateChannel WRITE setUpdateChannel NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap updateInfo READ updateInfo NOTIFY updateChanged)
+    Q_PROPERTY(bool updateChecking READ updateChecking NOTIFY updateChanged)
     Q_PROPERTY(QString platformName READ platformName CONSTANT)
     Q_PROPERTY(bool hostSupported READ hostSupported CONSTANT)
     Q_PROPERTY(QStringList fileFilters READ fileFilters CONSTANT)
@@ -91,6 +103,14 @@ public:
     QString version() const;
     QString root() const { return root_; }
     QString dataDir() const { return data_dir_; }
+    QString cliDataDir() const { return cli_data_; }
+    bool packaged() const { return packaged_; }
+    QVariantMap controls() const;
+    QStringList controlKeys() const;
+    QString updateChannel() const;
+    void setUpdateChannel(const QString& value);
+    QVariantMap updateInfo() const { return update_info_; }
+    bool updateChecking() const { return update_ != nullptr; }
     QString platformName() const;
     bool hostSupported() const;
     QStringList fileFilters() const;
@@ -168,6 +188,13 @@ public:
     Q_INVOKABLE void openUrl(const QString& url) const;
     Q_INVOKABLE void openProjectFile(const QString& relative) const;
     Q_INVOKABLE void copyText(const QString& text) const;
+    Q_INVOKABLE void setControl(const QString& button, const QString& key);
+    Q_INVOKABLE void resetControls();
+    Q_INVOKABLE void checkUpdates();
+    // Battery save of a cartridge: path, existence, size and time; export and import keep originals.
+    Q_INVOKABLE QVariantMap saveInfo(const QString& id) const;
+    Q_INVOKABLE bool exportSave(const QString& id, const QUrl& file);
+    Q_INVOKABLE bool importSave(const QString& id, const QUrl& file);
     Q_INVOKABLE QString formatSize(double bytes) const;
     Q_INVOKABLE QString formatDate(double ms) const;
     Q_INVOKABLE QString formatDuration(double ms) const;
@@ -179,6 +206,7 @@ signals:
     void toolchainChanged();
     void jobChanged();
     void settingsChanged();
+    void updateChanged();
     void entryRemoved(const QString& id);
     // level: info | success | warning | error. Texts are English; the UI translates.
     void notify(const QString& level, const QString& title, const QString& message, const QString& arg);
@@ -200,9 +228,14 @@ private:
     void on_job_finished(int code, QProcess::ExitStatus status);
     void kill_tree(bool force);
     QString data_file(const QString& name) const;
+    QString content_root() const { return packaged_ ? cli_data_ : root_; }
 
     QString root_;
     QString data_dir_;
+    QString cli_data_;
+    bool packaged_{};
+    QPointer<QProcess> update_;
+    QVariantMap update_info_;
     QString python_override_;
     QJsonObject settings_;
     EntryListModel model_;

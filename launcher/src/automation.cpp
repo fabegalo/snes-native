@@ -1,11 +1,13 @@
 #include "automation.hpp"
 
+#include "entry_model.hpp"
 #include "launcher.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,6 +15,7 @@
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
+#include <QUrl>
 
 #include <atomic>
 #include <cstdio>
@@ -65,8 +68,48 @@ void Automation::start() {
         if (!launcher_.toolchain().value(QStringLiteral("pythonReady")).toBool())
             fail(QStringLiteral("Python was not found: ") + launcher_.toolchain().value(QStringLiteral("problem")).toString());
         if (!options_.imports.isEmpty()) launcher_.importPaths(options_.imports);
-        wait_idle([this] { step(); });
+        wait_idle([this] {
+            check_saves();
+            step();
+        });
     });
+}
+
+// Battery-save export/import and keyboard bindings, against the CLI data directory.
+void Automation::check_saves() {
+    const QString id = launcher_.games()->idAt(0);
+    const QDir work(QDir(launcher_.dataDir()).filePath(QStringLiteral("save-check")));
+    const auto put = [](const QString& path, const QByteArray& data) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+    };
+    const auto get = [](const QString& path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    if (id.isEmpty() || !work.mkpath(QStringLiteral("."))) return fail(QStringLiteral("save check: no game"));
+    const QString save = launcher_.saveInfo(id).value(QStringLiteral("path")).toString();
+    QDir().mkpath(QFileInfo(save).path());
+    const QString exported = work.filePath(QStringLiteral("exported.ram")), wrong = work.filePath(QStringLiteral("wrong.ram")),
+                  incoming = work.filePath(QStringLiteral("incoming.ram"));
+    put(save, QByteArray(8, 'A'));
+    put(incoming, QByteArray(8, 'B'));
+    put(wrong, QByteArray(9, 'C'));
+    if (!launcher_.exportSave(id, QUrl::fromLocalFile(exported)) || get(exported) != QByteArray(8, 'A'))
+        fail(QStringLiteral("save check: export"));
+    if (launcher_.importSave(id, QUrl::fromLocalFile(wrong)) || get(save) != QByteArray(8, 'A'))
+        fail(QStringLiteral("save check: a save of another size was imported"));
+    const QStringList before = QDir(QFileInfo(save).path()).entryList({QStringLiteral("*.bak")});
+    if (!launcher_.importSave(id, QUrl::fromLocalFile(incoming)) || get(save) != QByteArray(8, 'B'))
+        fail(QStringLiteral("save check: import"));
+    const QStringList after = QDir(QFileInfo(save).path()).entryList({QStringLiteral("*.bak")});
+    if (after.size() != before.size() + 1) fail(QStringLiteral("save check: no backup of the previous save"));
+    launcher_.setControl(QStringLiteral("Start"), QStringLiteral("K"));
+    launcher_.setControl(QStringLiteral("Start"), QStringLiteral("NoSuchKey"));
+    if (launcher_.controls().value(QStringLiteral("Start")) != QStringLiteral("K")) fail(QStringLiteral("controls: binding"));
+    launcher_.resetControls();
+    if (launcher_.controls().value(QStringLiteral("Start")) != QStringLiteral("Return")) fail(QStringLiteral("controls: reset"));
+    out() << "automation: saves and controls ok" << Qt::endl;
 }
 
 void Automation::wait_idle(const std::function<void()>& next, int timeout_ms) {

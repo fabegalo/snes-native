@@ -52,7 +52,7 @@ int main(int argc, char* argv[]) {
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption root_option({QStringLiteral("root")}, QStringLiteral("Project checkout (default: found from the executable)."), QStringLiteral("dir"));
-    const QCommandLineOption data_dir({QStringLiteral("data-dir")}, QStringLiteral("Library and settings directory (default: <root>/.local/launcher)."), QStringLiteral("dir"));
+    const QCommandLineOption data_dir({QStringLiteral("data-dir")}, QStringLiteral("Library and settings directory (default: <data>/launcher)."), QStringLiteral("dir"));
     const QCommandLineOption python({QStringLiteral("python")}, QStringLiteral("Python interpreter for the project's CLI."), QStringLiteral("path"));
     const QCommandLineOption automate({QStringLiteral("automate")}, QStringLiteral("Scripted run: import, visit every page, verify persistence, exit."));
     const QCommandLineOption import_option({QStringLiteral("import")}, QStringLiteral("File or folder to import (automation)."), QStringLiteral("path"));
@@ -66,7 +66,7 @@ int main(int argc, char* argv[]) {
 
     const QString root = project_root(parser.value(root_option));
     QString data = parser.value(data_dir);
-    if (data.isEmpty()) data = QDir(root).filePath(QStringLiteral(".local/launcher"));
+    if (data.isEmpty()) data = QDir(nl::cli_data_dir(root)).filePath(QStringLiteral("launcher"));
     nl::Launcher launcher(root, QDir(data).absolutePath(), parser.value(python));
     launcher.setSeedFolders(!parser.isSet(automate));
     qmlRegisterSingletonInstance("NativeLauncher.Backend", 1, 0, "Launcher", &launcher);

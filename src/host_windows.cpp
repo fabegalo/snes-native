@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <map>
 #include <stdexcept>
 #include <thread>
 #ifdef _WIN32
@@ -19,6 +20,11 @@ struct Host::State {
   std::array<bool, 256> keys{};
   std::array<std::uint64_t, 256> pulseUntil{};
   std::uint64_t frame = 0;
+  std::map<std::string, int> binding = {
+      {"Up", VK_UP},     {"Down", VK_DOWN}, {"Left", VK_LEFT}, {"Right", VK_RIGHT},
+      {"A", 'X'},        {"B", 'Z'},        {"Y", 'A'},        {"X", 'S'},
+      {"L", 'Q'},        {"R", 'W'},        {"Select", VK_SHIFT}, {"Start", VK_RETURN},
+      {"Reset", VK_F1}};
 };
 static LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM p, LPARAM l) {
   auto *s = reinterpret_cast<Host::State *>(GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -61,7 +67,7 @@ Host::Host(bool h) : headless(h), state(std::make_unique<State>()) {
   wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
   RegisterClassW(&wc);
   state->window =
-      CreateWindowW(wc.lpszClassName, L"snes-native | Original | arrows, Z/X/A/S, Q/W, Enter",
+      CreateWindowW(wc.lpszClassName, L"snes-native | Original",
                     WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 960, 720,
                     nullptr, nullptr, wc.hInstance, state.get());
   if (!state->window)
@@ -103,66 +109,43 @@ bool Host::poll() {
   }
   return !state->closed && !state->keys[VK_ESCAPE] && state->frame >= state->pulseUntil[VK_ESCAPE];
 }
+// Keyboard bindings; the XInput controller-1 layout below is fixed.
+static int keyCode(const std::string &key) {
+  static const std::map<std::string, int> named = {
+      {"Up", VK_UP},         {"Down", VK_DOWN},   {"Left", VK_LEFT},       {"Right", VK_RIGHT},
+      {"Return", VK_RETURN}, {"Space", VK_SPACE}, {"Shift", VK_SHIFT},     {"Control", VK_CONTROL},
+      {"Tab", VK_TAB},       {"Backspace", VK_BACK}};
+  if (auto i = named.find(key); i != named.end())
+    return i->second;
+  if (key.size() == 1 && ((key[0] >= 'A' && key[0] <= 'Z') || (key[0] >= '0' && key[0] <= '9')))
+    return key[0];
+  if (key.size() >= 2 && key.size() <= 3 && key[0] == 'F' && key.find_first_not_of("0123456789", 1) == std::string::npos) {
+    int n = std::stoi(key.substr(1));
+    if (n >= 1 && n <= 12)
+      return VK_F1 + n - 1;
+  }
+  throw std::runtime_error("Unknown key in controls: " + key);
+}
+void Host::bind(const std::string &button, const std::string &key) { state->binding[button] = keyCode(key); }
 bool Host::button(const std::string &name) {
   ++input_polls;
   if (headless)
     return false;
-  int key = 0;
-  WORD mask = 0;
-  if (name == "Up") {
-    key = VK_UP;
-    mask = XINPUT_GAMEPAD_DPAD_UP;
-  }
-  if (name == "Down") {
-    key = VK_DOWN;
-    mask = XINPUT_GAMEPAD_DPAD_DOWN;
-  }
-  if (name == "Left") {
-    key = VK_LEFT;
-    mask = XINPUT_GAMEPAD_DPAD_LEFT;
-  }
-  if (name == "Right") {
-    key = VK_RIGHT;
-    mask = XINPUT_GAMEPAD_DPAD_RIGHT;
-  }
-  if (name == "A") {
-    key = 'X';
-    mask = XINPUT_GAMEPAD_B;
-  }
-  if (name == "B") {
-    key = 'Z';
-    mask = XINPUT_GAMEPAD_A;
-  }
-  if (name == "Y") {
-    key = 'A';
-    mask = XINPUT_GAMEPAD_X;
-  }
-  if (name == "X") {
-    key = 'S';
-    mask = XINPUT_GAMEPAD_Y;
-  }
-  if (name == "L") {
-    key = 'Q';
-    mask = XINPUT_GAMEPAD_LEFT_SHOULDER;
-  }
-  if (name == "R") {
-    key = 'W';
-    mask = XINPUT_GAMEPAD_RIGHT_SHOULDER;
-  }
-  if (name == "Select") {
-    key = VK_SHIFT;
-    mask = XINPUT_GAMEPAD_BACK;
-  }
-  if (name == "Start") {
-    key = VK_RETURN;
-    mask = XINPUT_GAMEPAD_START;
-  }
-  if (name == "Reset")
-    key = VK_F1;
-  XINPUT_STATE pad{};
+  static const std::map<std::string, WORD> pad = {
+      {"Up", XINPUT_GAMEPAD_DPAD_UP},       {"Down", XINPUT_GAMEPAD_DPAD_DOWN},
+      {"Left", XINPUT_GAMEPAD_DPAD_LEFT},   {"Right", XINPUT_GAMEPAD_DPAD_RIGHT},
+      {"A", XINPUT_GAMEPAD_B},              {"B", XINPUT_GAMEPAD_A},
+      {"Y", XINPUT_GAMEPAD_X},              {"X", XINPUT_GAMEPAD_Y},
+      {"L", XINPUT_GAMEPAD_LEFT_SHOULDER},  {"R", XINPUT_GAMEPAD_RIGHT_SHOULDER},
+      {"Select", XINPUT_GAMEPAD_BACK},      {"Start", XINPUT_GAMEPAD_START}};
+  auto bound = state->binding.find(name);
+  int key = bound == state->binding.end() ? 0 : bound->second;
+  auto mapped = pad.find(name);
+  WORD mask = mapped == pad.end() ? 0 : mapped->second;
+  XINPUT_STATE gamepad{};
   return (GetForegroundWindow() == state->window && key &&
           (state->keys[key] || state->frame < state->pulseUntil[key])) ||
-         (XInputGetState(0, &pad) == ERROR_SUCCESS && (pad.Gamepad.wButtons & mask));
+         (mask && XInputGetState(0, &gamepad) == ERROR_SUCCESS && (gamepad.Gamepad.wButtons & mask));
 }
 void Host::video(const std::uint32_t *data, unsigned pitch, unsigned w, unsigned h) {
   width = w;
@@ -234,6 +217,7 @@ Host::Host(bool h) : headless(h), state(std::make_unique<State>()) {
 }
 Host::~Host() = default;
 bool Host::poll() { return true; }
+void Host::bind(const std::string &, const std::string &) {}
 bool Host::button(const std::string &) {
   ++input_polls;
   return false;

@@ -11,6 +11,7 @@ struct Host {
   ~Host();
   bool poll();
   bool button(const std::string &);
+  void bind(const std::string &button, const std::string &key); // keyboard binding; throws on unknown key
   void video(const std::uint32_t *, unsigned pitch, unsigned w, unsigned h);
   void audio(std::int16_t left, std::int16_t right);
   std::vector<std::uint32_t> pixels;

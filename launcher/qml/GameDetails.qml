@@ -13,6 +13,7 @@ Rectangle {
     readonly property var entry: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.entry(entryId) : ({})
     readonly property var actions: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.actions(entryId) : ({})
     readonly property var mediaSlots: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.mediaSlots(entryId) : []
+    readonly property var save: Launcher.revision >= 0 && entryId.length > 0 ? Launcher.saveInfo(entryId) : ({})
     readonly property bool thisJob: Launcher.jobVisible && Launcher.jobEntryId === entryId
     property bool editing: false
 
@@ -28,6 +29,19 @@ Rectangle {
         confirmText: qsTr("Remove")
         destructive: true
         onConfirmed: Launcher.removeEntry(panel.entryId)
+    }
+
+    FileDialog {
+        id: exportDialog
+        title: qsTr("Export the save")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "srm"
+        onAccepted: Launcher.exportSave(panel.entryId, selectedFile)
+    }
+    FileDialog {
+        id: importDialog
+        title: qsTr("Import a save")
+        onAccepted: Launcher.importSave(panel.entryId, selectedFile)
     }
 
     FileDialog {
@@ -268,6 +282,30 @@ Rectangle {
                 InfoRow { Layout.fillWidth: true; label: qsTr("Last result"); value: Theme.resultLabel(panel.entry.lastResult || "") }
             }
 
+            SectionTitle { text: qsTr("Save data"); iconName: "memory"; Layout.fillWidth: true; Layout.topMargin: 6; visible: panel.save.path !== undefined }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: panel.save.path !== undefined
+                spacing: 8
+                InfoRow { Layout.fillWidth: true; label: qsTr("Save file"); value: panel.save.exists ? (panel.save.path || "") : qsTr("None yet"); mono: panel.save.exists === true; copyable: panel.save.exists === true }
+                InfoRow { Layout.fillWidth: true; label: qsTr("Size"); value: panel.save.exists ? Launcher.formatSize(panel.save.bytes) : "" }
+                InfoRow { Layout.fillWidth: true; label: qsTr("Modified"); value: panel.save.exists ? Launcher.formatDate(panel.save.modified) : "" }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    AppButton { text: qsTr("Open folder"); iconName: "folder"; compact: true; enabled: panel.save.exists === true; onClicked: Launcher.openFolder(panel.save.folder) }
+                    AppButton { text: qsTr("Export…"); iconName: "external"; compact: true; enabled: panel.save.exists === true; onClicked: exportDialog.open() }
+                    AppButton { text: qsTr("Import…"); iconName: "plus"; compact: true; variant: "ghost"; enabled: panel.save.exists === true && !panel.save.locked; onClicked: importDialog.open() }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Import accepts a file of the same size and keeps the previous save beside it as a .bak file.")
+                    color: Theme.textFaint
+                    font.pixelSize: Theme.captionSize
+                    wrapMode: Text.WordWrap
+                }
+            }
+
             SectionTitle { text: qsTr("Cartridge"); iconName: "cartridge"; Layout.fillWidth: true; Layout.topMargin: 6; visible: (panel.entry.details || []).length > 0 }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -295,7 +333,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
-                text: qsTr("The original file is only read. Preparation output, saves and diagnostics stay in the project's .local folder.")
+                text: qsTr("The original file is only read. Preparation output, saves and diagnostics stay in %1.").arg(Launcher.cliDataDir)
                 color: Theme.textFaint
                 font.pixelSize: Theme.captionSize
                 wrapMode: Text.WordWrap
