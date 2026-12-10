@@ -132,7 +132,7 @@ QString stage(const QString& line, const QString& mode) {
 }
 
 bool host_supported() {
-#if defined(Q_OS_WIN)
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
     return true;
 #else
     return false;

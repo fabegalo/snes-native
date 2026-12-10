@@ -208,12 +208,12 @@ void Host::audio(short l, short r) {
   }
 }
 } // namespace snn
-#else
+#elif !defined(SNN_HOST_SDL) // Linux/macOS without SDL 3: headless sessions only
 namespace snn {
 struct Host::State {};
 Host::Host(bool h) : headless(h), state(std::make_unique<State>()) {
   if (!h)
-    throw std::runtime_error("Interactive host is currently Windows only");
+    throw std::runtime_error("Interactive sessions on this host need SDL 3 (configure with SNN_SDL3=ON)");
 }
 Host::~Host() = default;
 bool Host::poll() { return true; }

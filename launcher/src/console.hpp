@@ -34,6 +34,6 @@ Command command(const Entry& entry, const QString& mode, const QVector<Entry>& e
 // Progress label for one line of CLI output, or empty to keep the current one.
 QString stage(const QString& line, const QString& mode);
 QString initial_stage(const QString& mode);
-// Native sessions need a host adapter; the CLI implements Windows x64 first.
+// Native sessions need a host adapter: Win32 on Windows, SDL 3 on Linux and macOS.
 bool host_supported();
 } // namespace nl::console

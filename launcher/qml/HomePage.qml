@@ -236,7 +236,7 @@ Flickable {
                         model: {
                             const items = [
                                 { ok: Launcher.hostSupported, icon: "monitor", title: qsTr("Host"),
-                                  detail: Launcher.hostSupported ? Launcher.platformName : qsTr("Native sessions need Windows x64 for now"), page: 4 },
+                                  detail: Launcher.hostSupported ? Launcher.platformName : qsTr("Native sessions need Windows, Linux or macOS"), page: 4 },
                                 { ok: page.tools.pythonReady === true, icon: "code", title: qsTr("Python"),
                                   detail: page.tools.checked ? (page.tools.pythonReady ? page.tools.tools[0].version : Theme.tr(page.tools.problem)) : qsTr("Checking…"), page: 3 },
                                 { ok: page.tools.buildReady === true, icon: "wrench", title: qsTr("C++ build tools"),

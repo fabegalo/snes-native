@@ -61,6 +61,18 @@ def main():
     assert len(saves) == 1 and saves[0].read_bytes()[16] == 0x5a, 'the owned RAM routine did not write its save'
     assert second['sram_loaded_sha256'] == first['sram_sha256'], 'the save did not survive a second session'
     assert not (data / 'state' / saves[0].parent.name / 'session.lock').exists()
+    if (package / 'sdl3').is_dir():
+        # The SDL 3 window/audio/input adapter, on SDL's dummy drivers (CI has no display or sound).
+        env.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy')
+        out = run('play', str(rom), '--ipl', str(ipl), '--frames', '120', timeout=600)
+        window = json.loads(next(line for line in out.splitlines() if line.startswith('{"contract"')))
+        assert not window['blocked'] and window['frames'] == 120 and window['audio_samples'] > 0, window
+        assert window['sram_loaded_sha256'] == second['sram_sha256'], 'the interactive session did not load the save'
+        assert not (data / 'state' / saves[0].parent.name / 'session.lock').exists()
+        sessions.append(window)
+        for name in ('SDL_VIDEO_DRIVER', 'SDL_AUDIO_DRIVER'):
+            env.pop(name)
+    assert manifest['interactive_host'] == (manifest['platform'].startswith('windows') or (package / 'sdl3').is_dir())
     releases = work / 'releases.json'
     releases.write_text(json.dumps([{'tag_name': 'v9.0.0', 'html_url': 'https://example.invalid/v9'},
                                     {'tag_name': 'v9.1.0-alpha.1'}]), encoding='utf-8')

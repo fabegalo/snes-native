@@ -20,6 +20,8 @@ LOCAL = Path(os.environ['SNN_DATA_DIR']) if os.environ.get('SNN_DATA_DIR') else 
 BUILD = LOCAL / 'build' if os.environ.get('SNN_DATA_DIR') else ROOT / 'build'
 CONTENT = LOCAL / 'content' if os.environ.get('SNN_DATA_DIR') else ROOT / 'content'
 CONTRACT = 4
+# Release packages for Linux/macOS carry SDL 3 (headers and library) for the session window.
+SDL3 = ROOT / 'sdl3'
 
 
 def write_json(path, value):
@@ -84,7 +86,8 @@ def prepare(info, rom, args):
     subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
                     '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
                     '-DPython3_EXECUTABLE=' + sys.executable,
-                    '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out)], check=True)
+                    '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out),
+                    *(['-DSNN_SDL3=ON', '-DSDL3_DIR=' + str(SDL3 / 'lib/cmake/SDL3')] if SDL3.is_dir() else [])], check=True)
     subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
     shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX
     write_json(stamp, dict(identity=identity, executable_sha256=sha(exe.read_bytes()),
@@ -159,6 +162,9 @@ def main():
         if (ROOT / 'vcruntime140.dll').exists():
             # Packaged Microsoft C++ runtime, used only when the system has none.
             env['PATH'] = str(ROOT) + os.pathsep + env.get('PATH', '')
+        if SDL3.is_dir():
+            name = 'DYLD_LIBRARY_PATH' if sys.platform == 'darwin' else 'LD_LIBRARY_PATH'
+            env[name] = str(SDL3 / 'lib') + (os.pathsep + env[name] if env.get(name) else '')
         print('snes-native: session started', flush=True)
         return subprocess.run(command, cwd=ROOT, env=env).returncode
     finally:

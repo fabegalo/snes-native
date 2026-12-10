@@ -584,7 +584,7 @@ QVariantMap Launcher::actions(const QString& id) const {
     if (e->status == QLatin1String("invalid")) return result(false, QStringLiteral("The file was not recognized by the importer"));
     if (e->status == QLatin1String("unsupported")) return result(false, QStringLiteral("This hardware profile is not implemented by the native machine yet"));
     if (!console::host_supported())
-        return result(false, QStringLiteral("Native sessions currently require Windows x64; this host's adapter is not implemented"));
+        return result(false, QStringLiteral("Native sessions need Windows, Linux or macOS; this host's adapter is not implemented"));
     const auto command = console::command(*e, QStringLiteral("play"), model_.entries(),
                                           settings_.value(QStringLiteral("activeFirmware")).toObject().toVariantMap(), settings_, root_);
     if (!command.error.isEmpty()) return result(false, command.error);
