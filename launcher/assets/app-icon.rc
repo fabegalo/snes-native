@@ -1,0 +1,2 @@
+// Executable icon for Explorer, shortcuts and the taskbar; app-icon.ico is app-icon.svg rasterized.
+IDI_ICON1 ICON "app-icon.ico"

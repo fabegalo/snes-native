@@ -39,6 +39,9 @@ qt_add_executable(snes-native WIN32 MACOSX_BUNDLE
   src/icon_provider.cpp src/icon_provider.hpp
   src/automation.cpp src/automation.hpp
   src/translation.hpp)
+if(WIN32)
+  target_sources(snes-native PRIVATE assets/app-icon.rc)
+endif()
 set_target_properties(snes-native PROPERTIES
   AUTOMOC ON
   OUTPUT_NAME snes-native

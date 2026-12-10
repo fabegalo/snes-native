@@ -72,19 +72,36 @@ Item {
                 Icon { anchors.centerIn: parent; name: "star"; size: 13; stroke: 2.2; color: Theme.warning }
             }
         }
-        // Quick play, on hover, when the entry can start.
+        // Quick play, on hover, when the entry can start: a scrim keeps the label text from
+        // competing with the button.
+        Rectangle {
+            anchors.fill: coverArt
+            radius: coverArt.radius
+            color: Theme.alpha("#000000", 0.45)
+            opacity: playButton.visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        }
+        Rectangle {
+            anchors.centerIn: playButton
+            width: playButton.width + 10; height: width; radius: width / 2
+            visible: playButton.visible
+            color: Theme.alpha("#000000", 0.3)
+        }
         Rectangle {
             id: playButton
             readonly property bool available: card.actionState.canPlay === true
             visible: card.hovered && available
-            width: 48; height: 48; radius: 24
+            width: 56; height: 56; radius: 28
             anchors.centerIn: coverArt
+            scale: playMouse.containsMouse && !Theme.reduceMotion ? 1.08 : 1
+            Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
             gradient: Gradient {
                 GradientStop { position: 0; color: playMouse.containsMouse ? Theme.accentAlt : Theme.accentMid }
                 GradientStop { position: 1; color: Theme.accent }
             }
-            border.color: Theme.alpha("#ffffff", 0.5)
-            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; name: "play"; size: 22; color: "#ffffff"; stroke: 2 }
+            border.width: 2
+            border.color: Theme.alpha("#ffffff", 0.85)
+            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; name: "play"; size: 24; color: "#ffffff"; stroke: 2.4 }
             MouseArea {
                 id: playMouse
                 anchors.fill: parent
