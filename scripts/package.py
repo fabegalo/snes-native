@@ -116,6 +116,11 @@ def project_sources(output):
         copy(ROOT / name, output / name)
 
 
+# x64 exception-handling runtime that the ARM64 Python and CRT folders also carry for emulated
+# code; no ARM64 binary loads it and the package verifier rejects foreign binaries.
+X64_ONLY = {'vcruntime140_1.dll'}
+
+
 def windows_runtime(output, architecture, cache):
     """Pinned Python/CMake/Ninja under tools/, and the Microsoft C++ runtime next to the launcher."""
     pins = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools']['windows-' + architecture]
@@ -125,8 +130,7 @@ def windows_runtime(output, architecture, cache):
             safe_member(item.filename)
         archive.extractall(tools / 'python')
     if architecture == 'arm64':
-        # The ARM64 embeddable Python also carries an x64 vcruntime140_1.dll that no ARM64 binary loads.
-        (tools / 'python/vcruntime140_1.dll').unlink(missing_ok=True)
+        (tools / 'python/vcruntime140_1.dll').unlink(missing_ok=True)  # see X64_ONLY
     # The embeddable Python ignores the script's folder; let it import the CLI's modules.
     pth = next((tools / 'python').glob('python3*._pth'))
     pth.write_text(pth.read_text(encoding='utf-8').rstrip('\n') + '\n../../scripts\n', encoding='utf-8')
@@ -154,7 +158,8 @@ def windows_runtime(output, architecture, cache):
     if not crts:
         raise ValueError('Microsoft C++ redistributable runtime not found')
     for dll in crts[-1].glob('*.dll'):
-        copy(dll, output / dll.name)
+        if architecture != 'arm64' or dll.name not in X64_ONLY:
+            copy(dll, output / dll.name)
     installs = subprocess.check_output([str(vswhere), '-products', '*', '-property', 'installationPath'], text=True).splitlines()
     redist = sorted(r for path in installs for r in Path(path).glob('Licenses/*/Redist.txt'))
     if redist:

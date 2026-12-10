@@ -47,6 +47,8 @@ foreach(part arm7tdmi hg51b)
 endforeach()
 if(WIN32)
   target_link_libraries(snn-hardware PUBLIC ws2_32 winmm ole32 shell32 shlwapi)
+elseif(APPLE)
+  target_link_libraries(snn-hardware PUBLIC "-framework CoreFoundation") # nall::Path
 endif()
 if(SNN_PREPARED)
   file(TO_CMAKE_PATH "${SNN_PREPARED}" SNN_PREPARED)

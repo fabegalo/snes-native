@@ -81,16 +81,18 @@ jobs:
           repo="https://download.qt.io/online/qtsdkrepository/$host/desktop/qt6_683/qt6_683"
           prefix="$RUNNER_TEMP/qt/$kit"
           mkdir -p "$prefix"
-          fetch() { # package, archive file name
+          fetch() { # package, archive file name, destination
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/qt.7z" "$repo/$1/$version$2"
             expected="$(curl -fsSL --retry 3 "$repo/$1/$version$2.sha1" | cut -d' ' -f1)"
             [[ "$expected" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "invalid SHA-1 file for $2"; exit 1; }
             echo "$expected  $RUNNER_TEMP/qt.7z" | shasum -a 1 -c -
-            bsdtar -xf "$RUNNER_TEMP/qt.7z" -C "$prefix"
+            mkdir -p "$3"
+            bsdtar -xf "$RUNNER_TEMP/qt.7z" -C "$3"
           }
-          for module in qtbase qtdeclarative qtsvg; do fetch "qt.qt6.683.$kit" "$module-$suffix.7z"; done
-          fetch "qt.qt6.683.addons.qtimageformats.$kit" "qtimageformats-$suffix.7z"
-          [ -z "$icu" ] || fetch "qt.qt6.683.$kit" "$icu"
+          for module in qtbase qtdeclarative qtsvg; do fetch "qt.qt6.683.$kit" "$module-$suffix.7z" "$prefix"; done
+          fetch "qt.qt6.683.addons.qtimageformats.$kit" "qtimageformats-$suffix.7z" "$prefix"
+          # The ICU archive holds bare libraries for Qt's lib/ folder.
+          [ -z "$icu" ] || fetch "qt.qt6.683.$kit" "$icu" "$prefix/lib"
           echo "QT_PREFIX=$prefix" >> "$GITHUB_ENV"
 
       - name: Install Qt 6.8.3 (official archives, SHA-1 verified, Windows)
