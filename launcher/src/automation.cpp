@@ -225,8 +225,9 @@ void Automation::finish() {
             const QString id = entry_id(path);
             if (role == QLatin1String("sgb1")) {
                 if (launcher_.mediaSlots(id).size() != 2) fail(QStringLiteral("SGB entry lacks its two media slots"));
-                if (launcher_.actions(id).value(QStringLiteral("reason")).toString() !=
-                    QLatin1String("Select the required media for this cartridge"))
+                // Without a session adapter (Linux/macOS) the host is reported before the media.
+                if (launcher_.hostSupported() && launcher_.actions(id).value(QStringLiteral("reason")).toString() !=
+                                                     QLatin1String("Select the required media for this cartridge"))
                     fail(QStringLiteral("SGB entry without media is not explained"));
             } else if (role == QLatin1String("sufami-turbo")) {
                 launcher_.setMedia(id, QStringLiteral("slot-b"), QUrl::fromLocalFile(path));

@@ -124,6 +124,9 @@ def windows_runtime(output, architecture, cache):
         for item in archive.infolist():
             safe_member(item.filename)
         archive.extractall(tools / 'python')
+    if architecture == 'arm64':
+        # The ARM64 embeddable Python also carries an x64 vcruntime140_1.dll that no ARM64 binary loads.
+        (tools / 'python/vcruntime140_1.dll').unlink(missing_ok=True)
     # The embeddable Python ignores the script's folder; let it import the CLI's modules.
     pth = next((tools / 'python').glob('python3*._pth'))
     pth.write_text(pth.read_text(encoding='utf-8').rstrip('\n') + '\n../../scripts\n', encoding='utf-8')
@@ -218,7 +221,7 @@ def deploy_qt(build, output, cache_values, target):
             copy(offscreen, app / 'Contents/PlugIns/platforms/libqoffscreen.dylib')
             subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(app)], check=True)
     else:
-        # shutil: the Linux candidate uses the distribution's Qt 6 packages, not a bundled copy.
+        # shortcut: the Linux candidate links the build's Qt instead of bundling it; it is not published.
         copy(build / 'launcher/snes-native', output / 'snes-native')
     found = re.findall(r'set\(PACKAGE_VERSION "([^"]+)"\)', ''.join(
         p.read_text(encoding='utf-8') for p in Path(cache_values['Qt6_DIR']).glob('Qt6ConfigVersion*.cmake')))

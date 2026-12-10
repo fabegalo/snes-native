@@ -54,24 +54,46 @@ jobs:
           echo "SNN_VERSION=$version" >> "$GITHUB_ENV"
           echo "SNN_PACKAGE=snes-native-$version-${{ matrix.platform }}" >> "$GITHUB_ENV"
 
-      - name: Install Clang, Ninja and Qt 6 (Ubuntu packages)
+      - name: Install Clang and Ninja (Ubuntu packages)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang ninja-build libgl-dev \
-            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools qt6-svg-dev \
-            qt6-qpa-plugins qt6-image-formats-plugins qml6-module-qtqml-workerscript qml6-module-qtquick \
-            qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qtquick-layouts \
-            qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-models
-          echo "QT_PREFIX=/usr" >> "$GITHUB_ENV"
+          sudo apt-get install -y --no-install-recommends clang ninja-build libarchive-tools             libgl-dev libegl1 libxkbcommon0 libfontconfig1 libfreetype6 libdbus-1-3
 
-      - name: Install Ninja and Qt 6 (Homebrew)
+      - name: Install Ninja (Homebrew)
         if: runner.os == 'macOS'
-        run: |
-          brew install ninja qt
-          echo "QT_PREFIX=$(brew --prefix qt)" >> "$GITHUB_ENV"
+        run: brew install ninja
 
-      - name: Install Qt 6.8.3 (official archives, SHA-1 verified)
+      # The same pinned Qt 6.8.3 as Windows, so licenses/Qt/SOURCES.txt matches every package.
+      - name: Install Qt 6.8.3 (official archives, SHA-1 verified, Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            linux-x64) host=linux_x64 kit=linux_gcc_64 version=6.8.3-0-202503201345
+              suffix=Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64 icu=icu-linux-Rhel8.6-x86_64.7z ;;
+            linux-arm64) host=linux_arm64 kit=linux_gcc_arm64 version=6.8.3-0-202503201345
+              suffix=Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64 icu=icu-linux-Debian11.6-arm64.7z ;;
+            macos-*) host=mac_x64 kit=clang_64 version=6.8.3-0-202503201723
+              suffix=MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64 icu= ;;
+          esac
+          repo="https://download.qt.io/online/qtsdkrepository/$host/desktop/qt6_683/qt6_683"
+          prefix="$RUNNER_TEMP/qt/$kit"
+          mkdir -p "$prefix"
+          fetch() { # package, archive file name
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/qt.7z" "$repo/$1/$version$2"
+            expected="$(curl -fsSL --retry 3 "$repo/$1/$version$2.sha1" | cut -d' ' -f1)"
+            [[ "$expected" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "invalid SHA-1 file for $2"; exit 1; }
+            echo "$expected  $RUNNER_TEMP/qt.7z" | shasum -a 1 -c -
+            bsdtar -xf "$RUNNER_TEMP/qt.7z" -C "$prefix"
+          }
+          for module in qtbase qtdeclarative qtsvg; do fetch "qt.qt6.683.$kit" "$module-$suffix.7z"; done
+          fetch "qt.qt6.683.addons.qtimageformats.$kit" "qtimageformats-$suffix.7z"
+          [ -z "$icu" ] || fetch "qt.qt6.683.$kit" "$icu"
+          echo "QT_PREFIX=$prefix" >> "$GITHUB_ENV"
+
+      - name: Install Qt 6.8.3 (official archives, SHA-1 verified, Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
