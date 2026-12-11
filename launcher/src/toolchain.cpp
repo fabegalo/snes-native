@@ -158,6 +158,10 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
 #ifdef Q_OS_WIN
     const QString llvm = QDir(result.environment.value(QStringLiteral("ProgramFiles"))).filePath(QStringLiteral("LLVM/bin"));
     if (QFileInfo::exists(QDir(llvm).filePath(QStringLiteral("clang-cl.exe")))) path.append(QDir::toNativeSeparators(llvm));
+#elif defined(Q_OS_MACOS)
+    // An app opened from Finder gets a minimal PATH without Homebrew's tools.
+    for (const auto& dir : {QStringLiteral("/opt/homebrew/bin"), QStringLiteral("/usr/local/bin")})
+        if (!path.contains(dir) && QFileInfo(dir).isDir()) path.append(dir);
 #endif
     result.environment.insert(QStringLiteral("PATH"), path.join(QDir::listSeparator()));
     // Python: an explicit choice, else the usual launchers. The version check also

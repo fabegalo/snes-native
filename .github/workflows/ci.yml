@@ -187,6 +187,8 @@ jobs:
             [ -n "${QT_HOST:-}" ] && extra+=("-DQT_HOST_PATH=$QT_HOST")
           elif [ "$RUNNER_OS" = Linux ]; then
             extra+=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+          else
+            extra+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)  # Qt 6.8's minimum, not the runner's macOS
           fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSNN_LAUNCHER=ON "-DCMAKE_PREFIX_PATH=$QT_PREFIX" "${extra[@]}"
 
