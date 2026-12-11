@@ -345,6 +345,19 @@ discovery directories reached 1,200 frames: 15,120,792 native 65C816 and 5,101,1
 SPC700 operations, 958,357 stereo sample frames, 652,357 nonzero, no miss or capture.
 Pixels, input and progression were not checked in this run.
 
+## 2026-12-11: v0.1.0-alpha.2 six-platform release
+
+Release workflow run 48681117509 built tag `v0.1.0-alpha.2` (commit `11f1284`) on native
+Windows, Linux and macOS runners for x64 and ARM64. All six passed the build, the tests, the
+package verification and the clean-install smoke with the owned test cartridge: two headless
+sessions and one interactive session (Win32 on Windows; SDL 3 on SDL's dummy video and audio
+drivers on Linux and macOS), each 120 frames, not blocked, with nonzero sample counts and the
+save reloaded. Those sessions measured boot, frames and sample production only: the test
+cartridge is silent (`nonzero_audio` 0), and no real display, audio device or controller was
+used. The six archives were published as a pre-release; v0.1.0-alpha.1 was withdrawn. The
+Windows x64 original-software results below were measured on alpha.1, whose Windows session
+code alpha.2 does not change.
+
 ## 2026-12-10: v0.1.0-alpha.1 Windows x64 package, clean install
 
 `scripts/package.py` built `snes-native-0.1.0-alpha.1-windows-x64.zip` from the working tree.
