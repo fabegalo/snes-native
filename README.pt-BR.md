@@ -37,38 +37,65 @@ A captura demonstra a cena alcançada, não certificação do jogo completo ou d
 ## Download e instalação
 
 Os pacotes são publicados em [GitHub Releases](https://github.com/fabegalo/snes-native/releases).
-A `v0.1.0-alpha.1` é uma **pré-versão alfa**: espere funcionalidades ausentes e falhas.
+São **pré-versões alfa**: espere funcionalidades ausentes e falhas.
 Instalar não exige clone, configuração de compilador para o launcher nem conhecimento de programação.
 
-| Pacote | Situação na v0.1.0-alpha.1 |
+| Pacote | Situação |
 | --- | --- |
 | `snes-native-<versão>-windows-x64.zip` | Compilado e testado pela CI. Launcher, preparação e sessões interativas validados com software original na máquina Windows x64 do mantenedor ([evidências](docs/evidence.md)) |
-| `snes-native-<versão>-windows-arm64.zip` | Compilado e testado pela CI (cartucho de teste próprio, sem janela). Não executado em hardware ARM64: não validado |
-| `…-linux-x64.tar.gz`, `…-linux-arm64.tar.gz`, `…-macos-x64.zip`, `…-macos-arm64.zip` | Compilados e testados pela CI como candidatos, **não publicados**: esses sistemas ainda não têm adaptador interativo de janela/áudio/entrada, só sessões sem janela |
+| `snes-native-<versão>-windows-arm64.zip` | Compilado e testado pela CI. Não executado em hardware ARM64: não validado |
+| `snes-native-<versão>-linux-x64.tar.gz`, `…-linux-arm64.tar.gz` | Compilados e testados pela CI, inclusive uma sessão interativa SDL 3 com drivers fictícios de vídeo/áudio. Nunca executados com tela, áudio ou controle reais: não validados |
+| `snes-native-<versão>-macos-x64.zip`, `…-macos-arm64.zip` | Como no Linux: compilados e testados pela CI, não validados com tela, áudio ou controle reais de um Mac |
 
-Um pacote só é publicado quando a compilação, todos os testes, a verificação de conteúdo e um
-teste de instalação limpa (preparar e executar um cartucho de teste próprio) passam na CI.
-Cada arquivo tem um `.sha256`; `SHA256SUMS.txt` e `release-manifest.json` listam todos.
+Uma versão só é publicada quando os seis pacotes passam na compilação, em todos os testes, na
+verificação de conteúdo e num teste de instalação limpa (preparar e executar um cartucho de teste
+próprio, sem janela e numa janela de sessão) na CI. A página da versão mostra o resumo SHA-256 de
+cada arquivo.
 
-1. Baixe o zip do Windows e confira no PowerShell:
-   `(Get-FileHash .\snes-native-0.1.0-alpha.1-windows-x64.zip -Algorithm SHA256).Hash`
-   deve ser igual ao valor do arquivo `.sha256`.
+**Windows**
+
+1. Baixe o zip e confira no PowerShell:
+   `(Get-FileHash .\snes-native-<versão>-windows-x64.zip -Algorithm SHA256).Hash`
+   deve ser igual ao resumo `sha256:` mostrado ao lado do arquivo na página da versão.
 2. Extraia para um caminho curto seu, por exemplo `C:\Games\snes-native`. A pasta do pacote
    só é lida; ela pode ser substituída por uma versão nova a qualquer momento.
 3. Execute `snes-native.exe`. Os binários não são assinados: o Windows SmartScreen pode pedir
    confirmação (*Mais informações → Executar assim mesmo*).
 
+**Linux**
+
+1. Confira o download: `sha256sum snes-native-<versão>-linux-x64.tar.gz` deve mostrar o
+   resumo exibido na página da versão.
+2. Extraia numa pasta sua: `tar -xzf snes-native-<versão>-linux-x64.tar.gz`.
+3. Execute `./snes-native` dentro da pasta extraída. Qt e SDL 3 vêm no pacote.
+
+**macOS**
+
+1. Confira o download: `shasum -a 256 snes-native-<versão>-macos-arm64.zip` deve mostrar o
+   resumo exibido na página da versão.
+2. Extraia (duplo clique ou `ditto -x -k <zip> .`) numa pasta sua.
+3. O app não é notarizado. Remova a quarentena do download uma vez, no Terminal:
+   `xattr -dr com.apple.quarantine <pasta extraída>`, e abra `snes-native.app`.
+
 ### Requisitos
 
-- Windows 10 ou 11, x64 (ARM64 não validado). Uma saída de áudio para sessões interativas.
-- Para **preparar** jogos (uma vez por jogo e versão): as
-  [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+- **Windows** 10 ou 11, x64 (ARM64 não validado). Para **preparar** jogos (uma vez por jogo e
+  versão): as [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   gratuitas, 2022 ou mais novas, com *Desenvolvimento para desktop com C++* e o componente
   *Ferramentas do Clang C++ para Windows*. Os headers e bibliotecas da Microsoft não podem ser
   redistribuídos, por isso não estão no pacote. Um LLVM em `C:\Program Files\LLVM` também é
   detectado, ainda com as Build Tools. Python 3.15, CMake 3.31 e Ninja vêm no pacote.
-  **Configurações → Ferramentas de preparação** mostra o que foi encontrado e o que falta.
-- Disco: cerca de 120 MB para o pacote, mais os jogos preparados na pasta de dados (tamanhos
+- **Linux** x64 ou ARM64 com glibc 2.39 ou mais nova (Ubuntu 24.04, Debian 13, Fedora 40 ou
+  mais novos) e sessão X11 ou XWayland. A plataforma X11 do Qt pode exigir
+  `sudo apt install libxcb-cursor0`. Para preparar jogos:
+  `sudo apt install clang cmake ninja-build python3` (ou os equivalentes da sua distribuição:
+  Clang com C++20, CMake 3.24+, Ninja, Python 3.10+).
+- **macOS** 12 ou mais novo, Intel ou Apple silicon. Para preparar jogos: as Xcode Command Line
+  Tools (`xcode-select --install`) e CMake, Ninja e Python 3.10+, por exemplo
+  `brew install cmake ninja python`.
+- **Configurações → Ferramentas de preparação** mostra o que foi encontrado e o que falta.
+  Sessões interativas precisam de uma saída de áudio.
+- Disco: 50–120 MB para o pacote, mais os jogos preparados na pasta de dados (tamanhos
   medidos nas [evidências](docs/evidence.md)). Testado em CPU x64 de 8 núcleos com 40 GB de RAM;
   a primeira preparação compila o hardware compartilhado e leva vários minutos.
 
@@ -86,7 +113,7 @@ Cada arquivo tem um `.sha256`; `SHA256SUMS.txt` e `release-manifest.json` listam
 6. **Dados salvos**, no painel do jogo, abre, exporta ou importa o save de bateria do cartucho.
    A importação precisa ter o mesmo tamanho; o save anterior é mantido como arquivo `.bak`.
 
-Seus dados nunca ficam na pasta do pacote. Eles estão em `%LOCALAPPDATA%\snes-native`
+Seus dados nunca ficam na pasta do pacote. Eles estão em `%LOCALAPPDATA%\snes-native` no Windows
 (Linux `~/.local/share/snes-native`, macOS `~/Library/Application Support/snes-native`;
 `SNN_DATA_DIR` substitui): `launcher/` (biblioteca, configurações, controles), `content/`
 (pastas sugeridas de ROMs e firmware), `state/` (saves), `aot/` (máquinas preparadas e os
@@ -122,14 +149,16 @@ como completo, e não se afirma fidelidade ao console físico.
 
 ### Limitações conhecidas
 
-- Sessões interativas existem só no Windows; pacotes Linux e macOS não são publicados.
-- Preparar um jogo exige as Microsoft C++ Build Tools com Clang (não redistribuíveis).
+- Sessões no Linux, macOS e Windows ARM64 não estão validadas em hardware real: a CI só as
+  executa com os drivers fictícios do SDL (Linux/macOS) ou sem janela (ARM64). Relatos são bem-vindos.
+- Preparar um jogo exige um compilador C++ no seu computador (Microsoft C++ Build Tools com Clang
+  no Windows, Clang no Linux, Xcode Command Line Tools no macOS); eles não são redistribuíveis.
 - A preparação estática não está comprovada completa para nenhum jogo. Uma sessão que alcança
   código não preparado para com **AOT_MISS** (código 3) em vez de interpretá-lo; *Preparar* de
   novo inclui o que foi registrado. Nada é compilado enquanto o jogo roda.
-- As teclas do teclado são configuráveis; o controle XInput 1 tem layout fixo. Controles físicos
-  e a tela de save de cada jogo não estão certificados.
-- Binários sem assinatura; sem instalador automático nem autoatualização.
+- As teclas do teclado são configuráveis; o controle 1 (XInput no Windows, qualquer gamepad do SDL
+  no Linux e macOS) tem layout fixo. Controles físicos e a tela de save de cada jogo não estão certificados.
+- Binários sem assinatura nem notarização; sem instalador automático nem autoatualização.
 
 ### Solução de problemas
 
@@ -140,7 +169,9 @@ como completo, e não se afirma fidelidade ao console físico.
 | *Add the SPC700 IPL…* / *must contain exactly 64 bytes* | Adicione seu próprio dump do IPL de 64 bytes na página Firmware |
 | *AOT_MISS* ou código de saída 3 | A sessão alcançou código não preparado. *Prepare* de novo e jogue. Informe o jogo e o log |
 | *session state is locked* | Uma sessão anterior terminou de forma anormal. Depois de confirmar que nenhuma sessão está rodando, apague `session.lock` na pasta `state` do jogo |
-| *No working waveOut audio device* | Conecte ou ative uma saída de áudio e inicie de novo |
+| *No working waveOut audio device* / *No working audio device* | Conecte ou ative uma saída de áudio e inicie de novo |
+| macOS: *"snes-native" não pode ser aberto* ou *libSDL3 … não verificado* | Execute `xattr -dr com.apple.quarantine <pasta extraída>` uma vez |
+| Linux: *could not load the Qt platform plugin "xcb"* | `sudo apt install libxcb-cursor0` (ou o equivalente da sua distribuição) |
 | Erros de build citando caminhos longos | Extraia o pacote num caminho curto como `C:\Games\snes-native` |
 | O antivírus remove `snn-machine.exe` | É a máquina compilada no seu computador em `aot\`; libere a pasta de dados |
 
@@ -153,7 +184,8 @@ na pasta da máquina preparada em `aot\`. Eles derivam dos seus jogos: não os p
 Código próprio e launcher: BSD-3-Clause ([LICENSE](LICENSE)). O pacote também contém o ares
 (ISC, com seus avisos), Qt 6.8 (LGPL-3.0, ligado dinamicamente e substituível; os fontes exatos
 estão em `licenses/Qt/SOURCES.txt`), Python (PSF), CMake (BSD-3-Clause e suas bibliotecas),
-Ninja (Apache-2.0) e o runtime C++ da Microsoft (termos de redistribuição do Visual Studio).
+Ninja (Apache-2.0) e o runtime C++ da Microsoft (termos de redistribuição do Visual Studio)
+no Windows, e SDL 3 (Zlib) no Linux e macOS.
 Veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e a pasta `licenses/` do pacote.
 Nenhuma ROM, BIOS, firmware ou tradução de software proprietário é distribuída. Super Nintendo e
 Super Famicom são marcas da Nintendo; este projeto não tem afiliação com a Nintendo.
@@ -227,7 +259,9 @@ python scripts/snes.py play "content/roms/snes/seu-jogo.sfc" --headless --frames
 
 Teclado padrão (configurável com `--controls` ou no launcher): setas = direcional; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
 Enter = Start; F1 = RESET do hardware; Escape/fechar janela = sair. O adaptador Windows
-também mapeia o controle XInput 1; validação física é separada.
+também mapeia o controle XInput 1; o adaptador SDL 3 (Linux/macOS, compilado quando o SDL 3 3.2+
+é encontrado, `-DSNN_SDL3=ON` para exigi-lo) mapeia o primeiro gamepad do SDL nas mesmas posições.
+Validação física é separada.
 `--input-script gravacao.txt` aceita linhas `quadro-inicial quadro-final Botão`, com
 final exclusivo e nomes em inglês. Os eventos passam pelo controle original. `--controls teclas.txt` aceita linhas `Botão Tecla`
 (`Start Return`, `A K`); as teclas são A–Z, 0–9, F1–F12, setas (Up/Down/Left/Right), Return,
@@ -259,7 +293,7 @@ Brasil. Não liga código de hardware nem AOT e não imita menu de console.
   sua mídia (cartucho de Game Boy e boot ROM do SGB, pack BS Memory, cartuchos dos slots A/B) e
   a repassa com as opções da CLI acima; a CLI valida e informa as recusas.
 - **Preparar / Jogar** executam `snes.py prepare|play`, mostrando as etapas e a saída da CLI.
-  Uma parada AOT_MISS é informada como tal. Jogar exige Windows x64.
+  Uma parada AOT_MISS é informada como tal. Jogar exige Windows, ou SDL 3 no Linux e macOS.
 - No código-fonte, a biblioteca e as configurações ficam em `.local/launcher/`; um pacote usa a pasta de dados (veja [Download e instalação](#download-e-instalação)). Remover uma entrada nunca apaga arquivos.
 
 Com Qt 6.4+ em `CMAKE_PREFIX_PATH`, o build do projeto o inclui (`SNN_LAUNCHER=AUTO`, o padrão,
@@ -280,8 +314,8 @@ O primeiro perfil executável é o cartucho comum sem CPU adicional. O importado
 reconhece cabeçalhos LoROM, HiROM e ExHiROM e identifica chips comuns. Hardware
 ambíguo ou sem suporte é recusado na preparação. CPU e DMA compartilham o barramento.
 
-Windows x64 é o host inicial. Linux x64 e macOS Apple Silicon são metas, com
-adaptadores interativos e comportamento ainda não qualificados. A PPU de software
+Windows x64 é o host inicial e validado. Windows ARM64, Linux e macOS (pelo adaptador SDL 3)
+compilam e passam na CI, mas o comportamento interativo em hardware real não está qualificado. A PPU de software
 Original é selecionada; Native/Enhanced não está implementada e deverá preservar
 estado, efeitos e temporização.
 

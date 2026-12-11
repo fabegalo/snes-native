@@ -37,38 +37,65 @@ This capture demonstrates the reached scene, not full-game or hardware certifica
 ## Download and install
 
 Packages are published on [GitHub Releases](https://github.com/fabegalo/snes-native/releases).
-`v0.1.0-alpha.1` is an **alpha pre-release**: expect missing features and failures.
-No clone, compiler setup for the launcher, or programming knowledge is needed to install it.
+They are **alpha pre-releases**: expect missing features and failures.
+No clone, compiler setup for the launcher, or programming knowledge is needed to install them.
 
-| Package | Status in v0.1.0-alpha.1 |
+| Package | Status |
 | --- | --- |
 | `snes-native-<version>-windows-x64.zip` | Built and tested by CI. Launcher, preparation and interactive sessions validated with original software on the maintainer's Windows x64 machine ([evidence](docs/evidence.md)) |
-| `snes-native-<version>-windows-arm64.zip` | Built and tested by CI (owned test cartridge, headless). Not run on ARM64 hardware: unvalidated |
-| `…-linux-x64.tar.gz`, `…-linux-arm64.tar.gz`, `…-macos-x64.zip`, `…-macos-arm64.zip` | Built and tested by CI as candidates, **not published**: these systems have no interactive window/audio/input adapter yet, only headless sessions |
+| `snes-native-<version>-windows-arm64.zip` | Built and tested by CI. Not run on ARM64 hardware: unvalidated |
+| `snes-native-<version>-linux-x64.tar.gz`, `…-linux-arm64.tar.gz` | Built and tested by CI, including an interactive SDL 3 session on dummy video/audio drivers. Never run on a real display, audio device or controller: unvalidated |
+| `snes-native-<version>-macos-x64.zip`, `…-macos-arm64.zip` | Same as Linux: built and tested by CI, unvalidated on a real Mac display, audio device or controller |
 
-A package is published only when its build, all tests, the content verification and a
-clean-install smoke (prepare and run an owned test cartridge) pass in CI.
-Each archive has a `.sha256` file; `SHA256SUMS.txt` and `release-manifest.json` list them all.
+A release is published only when all six packages pass their build, all tests, the content
+verification and a clean-install smoke (prepare and run an owned test cartridge, headless and
+in a session window) in CI. The release page shows the SHA-256 digest of each archive.
 
-1. Download the Windows zip and check it, in PowerShell:
-   `(Get-FileHash .\snes-native-0.1.0-alpha.1-windows-x64.zip -Algorithm SHA256).Hash`
-   must equal the value in the `.sha256` file.
+**Windows**
+
+1. Download the zip and check it in PowerShell:
+   `(Get-FileHash .\snes-native-<version>-windows-x64.zip -Algorithm SHA256).Hash`
+   must equal the `sha256:` digest shown next to the file on the release page.
 2. Extract it to a short path you own, for example `C:\Games\snes-native`. The package
    folder is only read; it can be replaced by a newer version at any time.
 3. Run `snes-native.exe`. The binaries are not code-signed: Windows SmartScreen may ask
    you to confirm (*More info → Run anyway*).
 
+**Linux**
+
+1. Check the download: `sha256sum snes-native-<version>-linux-x64.tar.gz` must print the
+   digest shown on the release page.
+2. Extract it to a folder you own: `tar -xzf snes-native-<version>-linux-x64.tar.gz`.
+3. Run `./snes-native` inside the extracted folder. Qt and SDL 3 come with the package.
+
+**macOS**
+
+1. Check the download: `shasum -a 256 snes-native-<version>-macos-arm64.zip` must print the
+   digest shown on the release page.
+2. Extract it (double-click or `ditto -x -k <zip> .`) to a folder you own.
+3. The app is not notarized. Remove the download quarantine once, in Terminal:
+   `xattr -dr com.apple.quarantine <extracted folder>`, then open `snes-native.app`.
+
 ### Requirements
 
-- Windows 10 or 11, x64 (ARM64 unvalidated). An audio output device for interactive sessions.
-- To **prepare** games (once per game and version): the free
+- **Windows** 10 or 11, x64 (ARM64 unvalidated). To **prepare** games (once per game and
+  version): the free
   [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   2022 or newer with *Desktop development with C++* and its *C++ Clang tools for Windows*
   component. Microsoft's headers and libraries cannot be redistributed, so they are not in
   the package. An LLVM in `C:\Program Files\LLVM` is also detected, still with the Build Tools.
-  Python 3.15, CMake 3.31 and Ninja come with the package. **Settings → Preparation tools**
-  shows what is found and what is missing.
-- Disk: about 120 MB for the package, plus the prepared games in the data folder (see the
+  Python 3.15, CMake 3.31 and Ninja come with the package.
+- **Linux** x64 or ARM64 with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or
+  newer) and an X11 or XWayland session. Qt's X11 platform may need
+  `sudo apt install libxcb-cursor0`. To prepare games:
+  `sudo apt install clang cmake ninja-build python3` (or your distribution's equivalents:
+  Clang with C++20, CMake 3.24+, Ninja, Python 3.10+).
+- **macOS** 12 or newer, Intel or Apple silicon. To prepare games: the Xcode Command Line
+  Tools (`xcode-select --install`) and CMake, Ninja and Python 3.10+, for example
+  `brew install cmake ninja python`.
+- **Settings → Preparation tools** shows what is found and what is missing. Interactive
+  sessions need an audio output device.
+- Disk: 50–120 MB for the package, plus the prepared games in the data folder (see the
   [evidence](docs/evidence.md) for measured sizes). Tested on an 8-core x64 CPU with 40 GB RAM;
   the first preparation compiles the shared hardware and takes several minutes.
 
@@ -86,7 +113,7 @@ Each archive has a `.sha256` file; `SHA256SUMS.txt` and `release-manifest.json` 
 6. **Save data** in the game panel opens, exports or imports the cartridge's battery save. An
    import must have the same size; the previous save is kept as a `.bak` file.
 
-Your data never lives in the package folder. It is in `%LOCALAPPDATA%\snes-native`
+Your data never lives in the package folder. It is in `%LOCALAPPDATA%\snes-native` on Windows
 (Linux `~/.local/share/snes-native`, macOS `~/Library/Application Support/snes-native`;
 `SNN_DATA_DIR` overrides it): `launcher/` (library, settings, controls), `content/`
 (suggested ROM and firmware folders), `state/` (saves), `aot/` (prepared machines and the
@@ -121,14 +148,16 @@ accuracy is not claimed.
 
 ### Known limitations
 
-- Interactive sessions exist only on Windows; Linux and macOS packages are not published.
-- Preparing a game needs the Microsoft C++ Build Tools with Clang (not redistributable).
+- Linux, macOS and Windows ARM64 sessions are not validated on real hardware: CI runs them
+  only on SDL's dummy drivers (Linux/macOS) or headless (ARM64). Reports are welcome.
+- Preparing a game needs a C++ compiler on your computer (Microsoft C++ Build Tools with Clang
+  on Windows, Clang on Linux, Xcode Command Line Tools on macOS); they are not redistributable.
 - Static preparation is not proven complete for any game. A session that reaches unprepared
   code stops with **AOT_MISS** (exit 3) instead of interpreting it; *Prepare* again includes
   what was recorded. Nothing is compiled while a game runs.
-- Keyboard keys are configurable; XInput controller 1 has a fixed layout. Physical controllers
-  and the save UI of each game are not certified.
-- Unsigned binaries; no automatic installer or self-update.
+- Keyboard keys are configurable; controller 1 (XInput on Windows, any SDL gamepad on Linux and
+  macOS) has a fixed layout. Physical controllers and the save UI of each game are not certified.
+- Unsigned and unnotarized binaries; no automatic installer or self-update.
 
 ### Troubleshooting
 
@@ -139,7 +168,9 @@ accuracy is not claimed.
 | *Add the SPC700 IPL…* / *must contain exactly 64 bytes* | Add your own 64-byte IPL dump on the Firmware page |
 | *AOT_MISS* or exit code 3 | The session reached code that was not prepared. *Prepare* again, then play. Please report the game and the log |
 | *session state is locked* | A previous session ended abnormally. After making sure no session is running, delete `session.lock` in the game's `state` folder |
-| *No working waveOut audio device* | Connect or enable an audio output and start again |
+| *No working waveOut audio device* / *No working audio device* | Connect or enable an audio output and start again |
+| macOS: *"snes-native" cannot be opened* or *libSDL3 … not verified* | Run `xattr -dr com.apple.quarantine <extracted folder>` once |
+| Linux: *could not load the Qt platform plugin "xcb"* | `sudo apt install libxcb-cursor0` (or your distribution's equivalent) |
 | Build errors mentioning long paths | Extract the package to a short path such as `C:\Games\snes-native` |
 | Antivirus removes `snn-machine.exe` | It is the machine compiled on your computer under `aot\`; allow the data folder |
 
@@ -152,7 +183,8 @@ machine's folder under `aot\`. They are derived from your games: do not publish 
 Own code and the launcher: BSD-3-Clause ([LICENSE](LICENSE)). The package also contains ares
 (ISC, with its bundled notices), Qt 6.8 (LGPL-3.0, linked dynamically and replaceable; the exact
 sources are listed in `licenses/Qt/SOURCES.txt`), Python (PSF), CMake (BSD-3-Clause and its bundled
-libraries), Ninja (Apache-2.0) and the Microsoft C++ runtime (Visual Studio redistribution terms).
+libraries), Ninja (Apache-2.0) and the Microsoft C++ runtime (Visual Studio redistribution terms)
+on Windows, and SDL 3 (Zlib) on Linux and macOS.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the package's `licenses/` folder.
 No ROM, BIOS, firmware or translation of proprietary software is distributed. Super Nintendo and
 Super Famicom are trademarks of Nintendo; this project is not affiliated with Nintendo.
@@ -226,7 +258,9 @@ python scripts/snes.py play "content/roms/snes/your-game.sfc" --headless --frame
 
 Default keyboard (configurable with `--controls` or in the launcher): arrows = D-pad; Z/X = B/A; A/S = Y/X; Q/W = L/R; Shift = Select;
 Enter = Start; F1 = hardware Reset; Escape/window close = exit. The Windows adapter
-also maps XInput controller 1. Physical controller behavior requires separate testing.
+also maps XInput controller 1; the SDL 3 adapter (Linux/macOS, built when SDL 3 3.2+ is
+found, `-DSNN_SDL3=ON` to require it) maps the first SDL gamepad in the same positions.
+Physical controller behavior requires separate testing.
 `--input-script recording.txt` accepts `first-frame end-frame Button` intervals
 (end exclusive), entering through the same controller hardware. `--controls keys.txt` takes `Button Key` lines
 (`Start Return`, `A K`); keys are A–Z, 0–9, F1–F12, arrows (Up/Down/Left/Right),
@@ -259,7 +293,7 @@ It links no hardware or AOT code and does not imitate a console menu.
   its media (Game Boy cartridge and SGB boot ROM, BS Memory pack, slot A/B cartridges) and
   passes them as the CLI options above; the CLI validates them and reports refusals.
 - **Prepare / Play** run `snes.py prepare|play`, showing the CLI's stages and output.
-  An AOT_MISS stop is reported as such. Play needs Windows x64.
+  An AOT_MISS stop is reported as such. Play needs Windows, or SDL 3 on Linux and macOS.
 - From source, the library and settings live in `.local/launcher/`; a package uses its data folder (see [Download and install](#download-and-install)). Removing an entry never deletes files.
 
 With Qt 6.4+ on `CMAKE_PREFIX_PATH`, the project build includes it (`SNN_LAUNCHER=AUTO`,
@@ -281,8 +315,9 @@ The importer recognizes LoROM, HiROM and ExHiROM headers and identifies common c
 unsupported or ambiguous hardware is rejected at preparation. Standard wiring is
 shared by CPU fetches, data accesses and DMA through the same bus.
 
-Windows x64 is the initial host. Linux x64 and macOS Apple Silicon remain targets;
-their interactive adapters and runtime behavior are unqualified. Original software
+Windows x64 is the initial, validated host. Windows ARM64, Linux and macOS (through the
+SDL 3 adapter) build and pass CI, but their interactive behavior on real hardware is
+unqualified. Original software
 PPU is selected. Native/Enhanced rendering is not implemented and must preserve the
 same state, effects and timing when added.
 

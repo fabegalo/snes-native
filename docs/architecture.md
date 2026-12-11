@@ -190,7 +190,7 @@ The archive holds the launcher, the CLI scripts, the runtime sources, an exporte
 the pinned ares tree (raw Git blobs listed in `external/ares-source.json`; `adapt.py`
 verifies every blob id when no `.git` exists, so build-local adaptations still start from
 the exact pin) and, on Windows, Python, CMake, Ninja and the C++ runtime from hash-pinned
-official archives. `verify_package.py` checks the exact file set, SHA-256 of every file,
+official archives; on Linux and macOS, the Qt runtime and SDL 3 built from its pinned source. `verify_package.py` checks the exact file set, SHA-256 of every file,
 binary architecture and the absence of cartridges, firmware, saves, caches and diagnostics.
 
 A package root is identified by `package-manifest.json` and is read-only. All writable data
@@ -200,11 +200,20 @@ the data; the version in the fingerprint forces one rebuild of prepared machines
 still runs only from the launcher or CLI before a session, never from a running machine.
 
 Keyboard bindings are a host-adapter setting: `--controls` takes `Button Key` lines and maps
-them onto the same controller port; XInput keeps a fixed map. The update check
+them onto the same controller port; XInput keeps a fixed map.
+
+The interactive host adapter is selected at build time and only exchanges frames, PCM samples
+and button states with the shared machine: Win32 (window, waveOut, XInput) on Windows, and
+`src/host_sdl.cpp` over SDL 3 (window, audio stream, gamepad) on Linux and macOS. Both pace a
+session by keeping at most eight 1,024-frame audio blocks queued, keep the same default keys
+and positional controller-1 layout, and leave bus, clock, interrupt, DMA, PPU and S-DSP
+state untouched. Without SDL 3 a Linux/macOS machine is headless-only. The update check
 (`scripts/update.py`) only reads GitHub Releases and orders `alpha < beta < rc < stable`;
 it downloads nothing. A platform is published only when it has an interactive host adapter
-(Windows today) and its CI build, tests, package verification and clean-install smoke pass;
-other platforms remain CI candidates until their adapters are proposed and validated.
+and its CI build, tests, package verification and clean-install smoke pass; on Linux and
+macOS that smoke includes an SDL session on dummy video/audio drivers. Publication is not
+execution validation: only platforms with recorded original-software sessions on real
+hardware (Windows x64 today) are marked `execution_validated`.
 
 ## Required reference comparison
 

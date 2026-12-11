@@ -53,12 +53,14 @@ commit and contain, besides own code and the ares subset above:
 | CMake 3.31 (Windows) | BSD-3-Clause and its bundled libraries (curl, libarchive, liblzma, librhash, libuv, nghttp2, zlib, zstd, KWSys) | `licenses/CMake/` |
 | Ninja (Windows) | Apache-2.0 | `licenses/Ninja/LICENSE.txt` |
 | Microsoft Visual C++ runtime DLLs (Windows) | Visual Studio redistribution terms | `licenses/Microsoft/Redist.txt` |
+| SDL 3.4.22 headers, shared library and CMake package (Linux, macOS) | Zlib, Copyright (C) 1997-2026 Sam Lantinga | `licenses/SDL3/LICENSE.txt` |
 
 Tool archives are downloaded from their official releases and checked against the SHA-256
-pins in [deps.lock.json](deps.lock.json). The Qt libraries are separate DLLs/shared objects
-beside the launcher and can be replaced by a compatible Qt build; Qt sources are obtainable
+pins in [deps.lock.json](deps.lock.json); SDL 3 is built in CI from its pinned source archive.
+The Qt libraries are separate DLLs/shared objects (`lib/` with `qt.conf` on Linux, the app
+bundle's `Frameworks/` on macOS) and can be replaced by a compatible Qt build; Qt sources are obtainable
 from the URLs in `SOURCES.txt`. Packages do not contain the Microsoft C++ Build Tools,
-Windows SDK or LLVM; users install them to prepare games.
+Windows SDK, LLVM/Clang, the Xcode tools or a Linux compiler; users install them to prepare games.
 
 ## Local validation inputs
 
