@@ -1,8 +1,9 @@
-"""Release contracts without games, firmware or network: version/channel ordering, the
-exported ares pin check and the package verifier's refusals."""
+"""Release contracts without games, firmware or network: the version computed from Conventional
+Commits, version/channel ordering, the exported ares pin check and the package verifier's refusals."""
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -23,12 +24,18 @@ def expect_error(function, text):
 
 
 def versions():
-    version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
-    assert update.parse(version), 'VERSION must be MAJOR.MINOR.PATCH[-alpha|beta|rc.N]'
+    # Every consumer computes the version or reads the VERSION that CI or a package wrote; none keeps a number.
+    tracked = subprocess.run(['git', '-C', str(ROOT), 'ls-files', 'VERSION'], capture_output=True, text=True, check=True)
+    assert not tracked.stdout, 'VERSION is written by CI and packages, never tracked'
+    for cmake in ('CMakeLists.txt', 'launcher/CMakeLists.txt'):
+        assert 'scripts/compute_version.py" --current' in (ROOT / cmake).read_text(encoding='utf-8'), cmake
+    assert 'VERSION = current_version()' in (ROOT / 'scripts/snes.py').read_text(encoding='utf-8')
     order = ['0.1.0-alpha.1', '0.1.0-alpha.2', '0.1.0-beta.1', '0.1.0-rc.1', '0.1.0', '0.1.1-alpha.1', '0.2.0']
     assert sorted(order, key=update.parse) == order
     assert [update.channel(v) for v in ('1.0.0-alpha.3', '1.0.0-beta.1', '1.0.0-rc.2', '1.0.0')] == ['alpha', 'beta', 'beta', 'stable']
     assert update.parse('v1.2') is None and update.parse('1.0.0-dev.1') is None
+    assert update.parse('0.2.0-ci.7') < update.parse('0.2.0-alpha.1') and update.parse('0.2.0-dev') < update.parse('0.2.0')
+    assert update.channel('0.2.0-dev') == update.channel('0.2.0-ci.7') == 'alpha'
     releases = [dict(tag_name='v0.1.0-alpha.3', html_url='a'), dict(tag_name='v0.1.0-beta.1', html_url='b'),
                 dict(tag_name='v0.2.0', draft=True), dict(tag_name='nightly'), dict(tag_name='v0.0.9', html_url='s')]
     assert update.newest(releases, '0.1.0-alpha.1', 'alpha')[0]['version'] == '0.1.0-beta.1'
@@ -36,6 +43,59 @@ def versions():
     latest, available = update.newest(releases, '0.1.0-alpha.1', 'stable')
     assert latest['version'] == '0.0.9' and not available, 'an older stable is not an update'
     assert update.newest([], '0.1.0', 'stable') == (None, False)
+
+
+def computed_version():
+    """x360-native's rules on a synthetic history, the baseline that continues the published
+    numbering, and the version a checkout or a package builds."""
+    import compute_version
+    with tempfile.TemporaryDirectory() as directory:
+        repo = Path(directory)
+
+        def git(*args):
+            return subprocess.run(['git', '-C', str(repo), '-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                                   '-c', 'commit.gpgsign=false', *args], check=True, capture_output=True, text=True).stdout.strip()
+
+        def commit(message, expected, baseline=None):
+            git('commit', '-q', '--allow-empty', '-m', message)
+            version = compute_version.compute(repo, baseline=baseline)
+            assert version == expected, f'after {message.splitlines()[0]!r}: expected {expected}, got {version}'
+
+        git('init', '-q')
+        for message, expected in [
+                ('chore: initial layout', '0.0.0'), ('feat(core): first feature', '0.1.0'), ('fix: repair', '0.1.1'),
+                ('perf(launch): faster', '0.1.2'), ('docs: notes', '0.1.2'), ('Update readme', '0.1.2'),
+                ('fix:missing space is not conventional', '0.1.2'), ('Feat: wrong case is not conventional', '0.1.2'),
+                ('feat: second feature', '0.2.0'), ('fix(ui): after feature', '0.2.1'),
+                ('feat(api)!: breaking while major is zero', '0.3.0'),
+                ('refactor: footer breaking\n\nBREAKING CHANGE: changed contract', '0.4.0'),
+                ('chore: stabilize\n\nRelease-As: 1.0.0', '1.0.0'), ('fix: after stable', '1.0.1'),
+                ('feat!: breaking after stable', '2.0.0'), ('test: footer mention\n\nmentions BREAKING CHANGE: inline only', '2.0.0')]:
+            commit(message, expected)
+        git('checkout', '-q', '-b', 'side')
+        commit('feat: on side branch', '2.1.0')
+        git('checkout', '-q', '-')
+        commit('fix: on main', '2.0.1')
+        git('merge', '-q', '--no-ff', 'side', '-m', "Merge branch 'side'")
+        assert compute_version.compute(repo, baseline=None) in ('2.1.1', '2.1.0'), 'a merge replays both parents once'
+        # A release published before the computation is the baseline: its commit keeps that version.
+        baseline = (git('rev-parse', 'HEAD'), (0, 1, 0))
+        assert compute_version.compute(repo, baseline=baseline) == '0.1.0'
+        commit('fix: after the published release', '0.1.1', baseline)
+        commit('feat: next feature', '0.2.0', baseline)
+        expect_error(lambda: compute_version.compute(repo, 'HEAD~3', baseline), 'does not descend from the baseline')
+        git('commit', '-q', '--allow-empty', '-m', 'chore: go back\n\nRelease-As: 0.1.5')
+        expect_error(lambda: compute_version.compute(repo, baseline=baseline), 'does not advance')
+        # A checkout builds the computed version marked -dev (0.0.0-dev without this project's history,
+        # as x360-native does); CI and packages build the VERSION they wrote.
+        assert compute_version.current(repo) == '0.0.0-dev'
+        (repo / 'VERSION').write_text('9.9.9-ci.1\n', encoding='utf-8')
+        assert compute_version.current(repo) == '9.9.9-ci.1'
+    # The baseline is the published v0.1.0-alpha.2, which thus reads as the computed 0.1.0 plus its channel.
+    published, version = compute_version.BASELINE
+    tag = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify', '-q', 'v0.1.0-alpha.2^{commit}'], capture_output=True, text=True)
+    assert tag.stdout.strip() == published and version == (0, 1, 0), 'the baseline must be the published v0.1.0-alpha.2'
+    assert compute_version.compute(ROOT, published) == '0.1.0' and update.parse(compute_version.compute(ROOT))
 
 
 def ares_pin():
@@ -65,7 +125,7 @@ def ares_pin():
 def package_verifier():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+        version = '0.1.0-alpha.2'
         files = {'VERSION': version + '\n', 'LICENSE': 'BSD', 'THIRD_PARTY_NOTICES.md': '', 'README.md': '',
                  'README.pt-BR.md': '', 'scripts/snes.py': '', 'scripts/update.py': '', 'launcher/probe.py': '',
                  'CMakeLists.txt': '', 'external/ares/LICENSE': 'ISC', 'external/ares-source.json': '{}'}
@@ -103,6 +163,7 @@ def package_verifier():
 
 if __name__ == '__main__':
     versions()
+    computed_version()
     ares_pin()
     package_verifier()
-    print('PASS: version channels, exported ares pin and package verification')
+    print('PASS: computed version, version channels, exported ares pin and package verification')

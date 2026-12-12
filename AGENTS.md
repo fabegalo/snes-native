@@ -37,7 +37,7 @@ The common architecture above is already requested. Its unvalidated internal cho
 - Execution: `scripts/codegen.py`, `adapt.py`, `family_adapt.py`, `ram_aot.py` and CMake generate address-bound operations for all four M/X widths plus native SPC700 IPL/RAM and SGB SM83 operations; `src/native.cpp` maps each fetch to its physical memory kind and offset.
 - Hardware: `external/ares` pinned by `deps.lock.json` and the gitlink; build-local adaptations keep upstream notices and hash receipts; never edit the submodule silently.
 - Content, session and host: `scripts/content.py` (immutable source/payload SHA-256, header, revision, region, mapping, chips, save size) and `scripts/family.py` (adapter profiles, board wiring, secondary media); `src/session.cpp`, `src/host.hpp`, `src/host_windows.cpp` (Win32) and `src/host_sdl.cpp` (SDL 3 on Linux/macOS) over the same machine. Preserve atomic SRAM and saves.
-- Launcher and release: `scripts/snes.py`, the Qt `launcher/` (`launcher/probe.py` reuses `scripts/content.py`), `VERSION`, `scripts/package.py`, `verify_package.py`, `release_manifest.py`, `update.py` and `.github/workflows/`. Consult only relevant sections of `README.md`, `docs/architecture.md` and `docs/evidence.md`.
+- Launcher and release: `scripts/snes.py`, the Qt `launcher/` (`launcher/probe.py` reuses `scripts/content.py`), `scripts/compute_version.py`, `scripts/package.py`, `verify_package.py`, `release_manifest.py`, `update.py` and `.github/workflows/`. Consult only relevant sections of `README.md`, `docs/architecture.md` and `docs/evidence.md`.
 
 ## 4. Implementation, correctness and validation
 

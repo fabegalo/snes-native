@@ -24,6 +24,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import compute_version  # noqa: E402
 from verify_package import verify  # noqa: E402
 
 PLATFORMS = [f'{system}-{arch}' for system in ('windows', 'linux', 'macos') for arch in ('x64', 'arm64')]
@@ -34,7 +35,7 @@ EXECUTION_VALIDATED = {'windows-x64'}
 ARES_PATHS = ['LICENSE', 'ares/ares', 'ares/sfc', 'ares/gb', 'ares/component', 'nall', 'libco',
               'thirdparty/qon', 'thirdparty/sljit.h', 'thirdparty/sljitConfigPre.h', 'thirdparty/sljitConfigPost.h',
               'thirdparty/sljit/LICENSE', 'thirdparty/sljit/sljit_src', 'thirdparty/xxhash.h', 'thirdparty/sse2neon.h']
-SOURCES = ['CMakeLists.txt', 'VERSION', 'deps.lock.json', 'LICENSE', 'README.md', 'README.pt-BR.md',
+SOURCES = ['CMakeLists.txt', 'deps.lock.json', 'LICENSE', 'README.md', 'README.pt-BR.md',
            'THIRD_PARTY_NOTICES.md', 'launcher/probe.py']
 SOURCE_DIRS = ['src', 'scripts', 'docs', 'licenses']
 
@@ -329,9 +330,10 @@ def main():
         parser.error('a Release build is required')
     if output.is_relative_to(ROOT) and not output.is_relative_to(ROOT / '.local'):
         parser.error('stage the package outside the source tree (or under .local)')
-    version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+    version = compute_version.current()
     output.mkdir(parents=True, exist_ok=False)
     project_sources(output)
+    (output / 'VERSION').write_text(version + '\n', encoding='utf-8', newline='\n')
     export_ares(output)
     qt_version = deploy_qt(build, output, values, target)
     tools = windows_runtime(output, target.split('-')[1], args.cache) if host == 'windows' else {}

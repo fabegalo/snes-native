@@ -182,9 +182,13 @@ must not be fabricated to claim compatibility.
 
 ## Binary distribution
 
-`VERSION` is the single version source: CMake (project, launcher `LAUNCHER_VERSION`,
-`snn-machine --version` and the session result's `version`), `snes.py --version`, the
-preparation fingerprint, package names, manifests and release tags all read it.
+The version comes from Conventional Commits: `scripts/compute_version.py` applies the rules
+of x360-native's `compute-version.ps1`, continuing from the published v0.1.0-alpha.2. A
+release tag is the computed version, optionally with its channel suffix; CI builds
+`<computed>-ci.<run>` and a checkout `<computed>-dev`. CI and `scripts/package.py` write
+`VERSION`, which CMake (launcher `LAUNCHER_VERSION`, `snn-machine --version` and the session
+result's `version`), `snes.py --version`, the preparation fingerprint, package names,
+manifests and the updater read.
 `scripts/package.py` builds one archive per OS/architecture on its own native CI runner.
 The archive holds the launcher, the CLI scripts, the runtime sources, an exported subset of
 the pinned ares tree (raw Git blobs listed in `external/ares-source.json`; `adapt.py`

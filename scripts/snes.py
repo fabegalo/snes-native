@@ -11,9 +11,10 @@ import sys
 from content import inspect, boards, sha
 from codegen import generate
 from family import board_text, media_for
+from compute_version import current as current_version  # VERSION in packages and CI, else computed -dev
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+VERSION = current_version()
 # A release package keeps user data outside its own folder (the launcher sets
 # SNN_DATA_DIR), so replacing the package preserves saves, caches and settings.
 LOCAL = Path(os.environ['SNN_DATA_DIR']) if os.environ.get('SNN_DATA_DIR') else ROOT / '.local'
@@ -33,7 +34,8 @@ def write_json(path, value):
 
 def fingerprint(compiler):
     h = hashlib.sha256()
-    for p in sorted([ROOT / 'CMakeLists.txt', ROOT / 'deps.lock.json', ROOT / 'VERSION'] + list((ROOT / 'src').glob('*')) + list((ROOT / 'scripts').glob('*.py'))):
+    # VERSION exists in packages and CI; a checkout's computed version follows from the hashed sources.
+    for p in sorted(q for q in [ROOT / 'CMakeLists.txt', ROOT / 'deps.lock.json', ROOT / 'VERSION'] + list((ROOT / 'src').glob('*')) + list((ROOT / 'scripts').glob('*.py')) if q.is_file()):
         h.update(p.relative_to(ROOT).as_posix().encode() + b'\0' + p.read_bytes())
     resolved = shutil.which(compiler)
     if not resolved:

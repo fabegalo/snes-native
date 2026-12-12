@@ -1,16 +1,20 @@
 cmake_minimum_required(VERSION 3.24)
-# VERSION is the single release version (SemVer, e.g. 0.1.0-alpha.1).
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SNN_VERSION LIMIT_COUNT 1)
-string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" SNN_VERSION_CORE "${SNN_VERSION}")
-project(snes-native VERSION ${SNN_VERSION_CORE} LANGUAGES C CXX)
+project(snes-native LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+# The version comes from Conventional Commits (scripts/compute_version.py): CI and packages write
+# VERSION; a development tree computes it at configure time and marks it -dev.
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compute_version.py" --current
+  OUTPUT_VARIABLE SNN_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 set(ARES "${CMAKE_CURRENT_SOURCE_DIR}/external/ares")
 set(ADAPT "${CMAKE_CURRENT_BINARY_DIR}/adapted")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  scripts/adapt.py scripts/family_adapt.py deps.lock.json VERSION)
+  scripts/adapt.py scripts/family_adapt.py deps.lock.json)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
+endif()
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/adapt.py"
   "${ADAPT}" COMMAND_ERROR_IS_FATAL ANY)
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}/src")
