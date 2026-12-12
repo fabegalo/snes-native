@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/snes-native-banner.webp" alt="snes-native — Super Nintendo and Super Famicom native AOT concept artwork" width="100%" />
+<img src="docs/assets/snes-native-banner.png" alt="snes-native — Super Nintendo and Super Famicom native AOT concept artwork" width="100%" />
 
 </div>
 

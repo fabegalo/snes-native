@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/snes-native-banner.webp" alt="snes-native — arte conceitual de execução nativa AOT do Super Nintendo e Super Famicom" width="100%" />
+<img src="docs/assets/snes-native-banner.png" alt="snes-native — arte conceitual de execução nativa AOT do Super Nintendo e Super Famicom" width="100%" />
 
 </div>
 
