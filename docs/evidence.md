@@ -430,8 +430,34 @@ Country Rev 2 reproduced their recorded counters exactly; Donkey Kong Country 2 
 65C816/SPC700 counts, with 343,291 instead of 343,298 nonzero sample frames (power-on entropy,
 no `--deterministic-entropy` in that test). Fourteen static-analysis contracts pass.
 
+Ten-minute runs (36,000 frames, seeded random input after the menus) finished without a miss:
+Yoshi's Island with 1,064,362,468 GSU operations, further into level 1-1; Zelda reaching the
+item screen, the Mode 7 world map and the rainy overworld. A console Reset in Link's house
+returned to *Nintendo Presents* and the Triforce intro in the same process.
+
+Speed: 3,600 Yoshi's Island frames took 79.6 s with 79.1 s of process CPU (45 fps, about 75% of
+NTSC), at high priority while other projects kept about 8 logical processors busy. A sampling
+profile of that run put about 45% of the time in the pixel-accurate PPU, about 10% in
+`CPU::step` synchronization and about 10% in the GSU path; the native dispatch functions took
+about 6%, including 2.6% in the sorted-key search. Zelda ran 36,000 frames at 67 fps under the
+same load. Whether Super FX games reach full speed on an idle host is not yet measured.
+
+The CI-built Windows x64 package of commit `cba2e37` (`snes-native-0.3.0-ci.24-windows-x64.zip`,
+SHA-256 `4cdd262e…a86e`) found two distribution defects on this real machine:
+
+- Extracted in UTC−3, its files were dated three hours ahead (ZIP stores zone-less local time
+  and the runner wrote UTC), and preparation failed with `build.ninja still dirty after 100
+  tries`. Entries now carry a fixed 2020-01-01 time; the same files re-archived that way passed
+  `tests/package_smoke.py --launcher`.
+- Yoshi's Island failed to prepare: packages did not export `ares/System/Super Famicom/boards.bml`,
+  which every coprocessor board reads. With that pinned blob added to the export and its
+  manifest, the package prepared Yoshi's Island (55 s with the hardware already built) and ran
+  7,200 frames with 193,720,581 GSU operations, not blocked. Zelda from the same package ran
+  6,000 frames with the same 65C816 count (77,138,022) and final SRAM as the development build.
+  The clean-install smoke now also prepares the owned Super FX cartridge.
+
 Not established: Yoshi's Island beyond the first level's tutorial, its save at a level's end,
-Zelda beyond the house, real-time speed of either game on an idle host, and any PAL cartridge.
+Zelda beyond the opening, full speed of Super FX games on an idle host, and any PAL cartridge.
 
 ## Reproduction and remaining qualification
 

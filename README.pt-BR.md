@@ -166,6 +166,9 @@ e não se afirma fidelidade ao console físico.
   novo inclui o que foi registrado. Nada é compilado enquanto o jogo roda.
 - As teclas do teclado são configuráveis; o controle 1 (XInput no Windows, qualquer gamepad do SDL
   no Linux e macOS) tem layout fixo. Controles físicos e a tela de save de cada jogo não estão certificados.
+- Jogos com Super FX podem rodar abaixo da velocidade completa: a PPU com precisão de pixel e o
+  GSU dominam, e Yoshi's Island mediu cerca de 45 fps (75% do NTSC) num desktop de 8 núcleos
+  ocupado. A velocidade num host ocioso ainda não foi medida.
 - Binários sem assinatura nem notarização; sem instalador automático nem autoatualização.
 
 ### Solução de problemas
