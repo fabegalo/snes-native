@@ -42,6 +42,27 @@ class WritableCodeContracts(unittest.TestCase):
         for n, byte in enumerate(bytes.fromhex('a955606b')):
             self.assertIn((2, 0x2000+n, byte), writes)
 
+    def test_wram_dma_through_a_called_routine_places_rom_bytes(self):
+        # Caller: REP #$20; SEP #$10; direct-page arguments (WMADD $7E:C100, source $00:9000),
+        # size $0100 in A, then JSL to a routine that programs channel 0 and writes $420B.
+        caller = bytes.fromhex('c220e210a900c18520a07e8422a9009085' '23a0008425a90001' '22008100db')
+        routine = bytes.fromhex('8d0543a5208d8121a4228c8321a900808d0043a5238d0243a4258c0443a0018c0b426b')
+        rom = bytearray(65536)
+        rom[:len(caller)] = caller
+        rom[0x100:0x100+len(routine)] = routine
+        payload = bytes((n*7+3) & 255 for n in range(256))
+        rom[0x1000:0x1100] = payload
+        info = {'profile': 'cartridge', 'mapping': 'LoROM'}
+        writes, copies = constant_writes(info, {'rom': bytes(rom)})
+        for n, byte in enumerate(payload):
+            self.assertIn((2, 0xc100+n, byte), writes)
+        self.assertIn(dict(source='rom', instruction_offset=0x100+len(routine)-4, bytes=256, via='dma'), copies)
+        # Mode 1 alternates $2180/$2181, so it rewrites WMADD: no destination is known.
+        rom[0x100+14] = 0x01  # LDA #$8001 -> DMAP 1, BBAD $80
+        writes, copies = constant_writes(info, {'rom': bytes(rom)})
+        self.assertNotIn((2, 0xc100, payload[0]), writes)
+        self.assertFalse([c for c in copies if c.get('via') == 'dma'])
+
     def test_indexed_rom_copy_and_absolute_load_reach_adapter_and_cartridge_ram(self):
         # PHP; REP #$30; LDX #$0006; LDA $80C010,X; STA $105004,X; DEX; DEX; BPL; PLP
         rom = bytearray(32768)

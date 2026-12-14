@@ -10,6 +10,8 @@ from content import sha
 WRAM, CART_RAM, GSU_CACHE, SA1_IRAM = 2, 3, 16, 18
 # Boards whose ROM and save RAM follow the standard LoROM/HiROM wiring (DSP boards add I/O only).
 STANDARD = {'cartridge': 'cartridge', 'necdsp': 'cartridge'}
+# Distinct (memory, offset, byte) CPU candidates; discover() also bounds their total bytes.
+WRITE_BUDGET = 1 << 20
 
 
 def ram_offset(info, bank, address):
@@ -63,7 +65,8 @@ def code_bank(info, role, offset):
     return None if base is None else base | (offset >> 15)
 
 
-def rom_byte(info, sources, bank, address):
+def rom_location(info, sources, bank, address):
+    """(source role, offset) of a CPU ROM address under the power-on board view."""
     profile = STANDARD.get(info.get('profile', 'cartridge'), info.get('profile'))
     if profile == 'sufami-turbo':
         if address < 0x8000:
@@ -78,7 +81,8 @@ def rom_byte(info, sources, bank, address):
         # BS-X: the MCC's power-on LoROM view of 00-3f,80-bf; other MCC layouts are not assumed.
         if address < 0x8000 or bank in (0x7e, 0x7f) or (profile == 'bsx' and 0x40 <= bank & 0x7f):
             return None
-        data = sources['rom']
+        role = 'rom'
+        data = sources[role]
         offset = ((bank & 0x7f) << 15) | (address & 0x7fff)
     elif profile == 'superfx':
         # GSU-RAM board: 00-3f,80-bf:8000-ffff (LoROM view) and 40-5f,c0-df:0000-ffff (linear).
@@ -88,7 +92,8 @@ def rom_byte(info, sources, bank, address):
             offset = ((bank & 0x1f) << 16) | address
         else:
             return None
-        data = sources['rom']
+        role = 'rom'
+        data = sources[role]
     elif profile == 'sa1':
         # Power-on MMC banks (CB..FB = 0..3, LoROM mode): the SA-1 and S-CPU see the same ROM view.
         if bank < 0xc0 and (bank & 0x7f) < 0x40 and address >= 0x8000:
@@ -97,16 +102,23 @@ def rom_byte(info, sources, bank, address):
             offset = ((bank & 0x3f) << 16) | address
         else:
             return None
-        data = sources['rom']
+        role = 'rom'
+        data = sources[role]
     elif profile == 'cartridge' and info.get('mapping') == 'HiROM':
         if bank in (0x7e, 0x7f) or (bank & 0x7f) < 0x40 and address < 0x8000:
             return None
-        data = sources['rom']
+        role = 'rom'
+        data = sources[role]
         offset = ((bank & 0x3f) << 16) | address
     else:
         return None
     # Only use unambiguous physical offsets; unusual ROM mirroring needs analysis.
-    return data[offset] if offset < len(data) else None
+    return (role, offset) if offset < len(data) else None
+
+
+def rom_byte(info, sources, bank, address):
+    location = rom_location(info, sources, bank, address)
+    return None if location is None else sources[location[0]][location[1]]
 
 
 def constant_writes(info, sources, spc_writes=None, transfers=None):
@@ -131,6 +143,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                 cursor, pending = None, False
                 snapshots, image, last0 = [], {}, None
                 calls, saved_flags = [], []
+                regs = {}  # DMA channel registers $43x0-$43x6 and WMADD $2181-$2183; None = unknown
                 window = start
                 visited = set()
                 p = start
@@ -139,9 +152,73 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                     if mask & width_mask != width_mask:
                         return None, None
                     return value & width_mask == 0, bool(value & (1 << (size*8-1)))
+                def dma(enable):
+                    """General DMA started by a $420B write, in channel order. Only A->B transfers of
+                    ROM bytes through WMDATA ($2180, modes 0/2/6) place candidates; every channel
+                    that may touch WMADD or its own address/size leaves them unknown afterwards."""
+                    for channel in range(8):
+                        if enable is not None and not enable >> channel & 1:
+                            continue
+                        base = 0x4300 | channel << 4
+                        if enable is None:
+                            for n in range(7):
+                                regs[base+n] = None
+                            for at in (0x2181, 0x2182, 0x2183):
+                                regs[at] = None
+                            continue
+                        control, target = regs.get(base), regs.get(base+1)
+                        low, high, bank = regs.get(base+2), regs.get(base+3), regs.get(base+4)
+                        size = [regs.get(base+5), regs.get(base+6)]
+                        address = [regs.get(a) for a in (0x2181, 0x2182, 0x2183)]
+                        regs[base+5] = regs[base+6] = 0  # DAS counts down to zero
+                        if None in (control, target) or None in size:
+                            regs[base+2] = regs[base+3] = None
+                            if target in (None, 0x80, 0x81, 0x82, 0x83):
+                                for at in (0x2181, 0x2182, 0x2183):
+                                    regs[at] = None
+                            continue
+                        count = (size[0] | size[1] << 8) or 65536
+                        step = 0 if control & 8 else -1 if control & 16 else 1
+                        if None in (low, high):
+                            regs[base+2] = regs[base+3] = None
+                        else:
+                            regs[base+2], regs[base+3] = (((high << 8 | low) + step*count) & 65535).to_bytes(2, 'little')
+                        if not 0x80 <= target <= 0x83:
+                            continue
+                        if target != 0x80 or control & 0x80 or control & 7 not in (0, 2, 6) or None in address:
+                            for at in (0x2181, 0x2182, 0x2183):
+                                regs[at] = None
+                            continue
+                        destination = (address[0] | address[1] << 8 | (address[2] & 1) << 16)
+                        regs[0x2181], regs[0x2182], regs[0x2183] = ((destination + count) & 0x1ffff).to_bytes(3, 'little')
+                        if None in (low, high, bank):
+                            continue
+                        source = high << 8 | low
+                        candidate = []
+                        for n in range(count):
+                            byte = rom_byte(info, sources, bank, (source + step*n) & 65535)
+                            if byte is None:
+                                candidate = []; break
+                            candidate.append((WRAM, (destination + n) & 0x1ffff, byte))
+                        if candidate:
+                            writes.update(candidate)
+                            if len(writes) > WRITE_BUDGET:
+                                raise ValueError('static writable-code variant budget exceeded')
+                            receipt = dict(source=role, instruction_offset=p-3, bytes=count, via='dma')
+                            if receipt not in copies:
+                                copies.append(receipt)
+
                 def emit(bank, target, value, mask, width, linear=False):
                     nonlocal cursor, pending, last0
                     io = bank < 0x40 or 0x80 <= bank < 0xc0
+                    if io:
+                        for n in range(width):
+                            at = (target+n) & 65535
+                            byte = (value >> (8*n)) & 255 if (mask >> (8*n)) & 255 == 255 else None
+                            if 0x4300 <= at < 0x4380 and at & 15 < 7 or 0x2181 <= at <= 0x2183:
+                                regs[at] = byte
+                            elif at == 0x420b:
+                                dma(byte)
                     if io and 0x2140 <= target < 0x2144 and spc_writes is not None:
                         for n in range(width):
                             at = target+n-0x2140
@@ -179,7 +256,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             place = ram_offset(info, bank + ((target+n) >> 16) if linear else bank, (target+n) & 65535)
                             if place is not None:
                                 writes.add((*place, (value >> (8*n)) & 255))
-                                if len(writes) > 262144:
+                                if len(writes) > WRITE_BUDGET:
                                     raise ValueError('static writable-code variant budget exceeded')
                 for step in range(65536):
                     analysis_steps += 1
@@ -187,7 +264,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                         raise ValueError('static writable-code analysis step budget exceeded')
                     if p >= len(data) or p-window > 192 or (step >= 4096 and cursor is None and not snapshots):
                         break
-                    snapshot = p, window, m8, x8, tuple(values), tuple(masks), direct, carry, decimal, zero, negative, tuple(sorted(cells.items())), tuple(ports), cursor, pending, tuple(calls), tuple(saved_flags)
+                    snapshot = p, window, m8, x8, tuple(values), tuple(masks), direct, carry, decimal, zero, negative, tuple(sorted(cells.items())), tuple(ports), cursor, pending, tuple(calls), tuple(saved_flags), tuple(sorted(regs.items()))
                     if snapshot in visited:
                         break
                     visited.add(snapshot)
@@ -369,20 +446,30 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             if not window <= target <= window+192:
                                 break
                             p = target
-                    elif op == 0x20 and p+2 <= len(data):
-                        target = int.from_bytes(data[p:p+2], 'little'); p += 2
-                        if info.get('mapping') == 'HiROM' and info.get('profile', 'cartridge') in STANDARD:
-                            at = (window & ~65535) | target
-                        elif (info.get('mapping') == 'LoROM' or info.get('profile') == 'sufami-turbo') and target >= 0x8000:
-                            at = (window & ~32767) | (target & 32767)
+                    elif op in (0x20, 0x22) and p+(2 if op == 0x20 else 3) <= len(data):
+                        # Follow small routines that run audio-port uploads or start DMA, carrying
+                        # the caller's registers and direct-page cells; other calls end the path.
+                        if op == 0x22:
+                            target = int.from_bytes(data[p:p+3], 'little'); p += 3
+                            location = rom_location(info, sources, target >> 16, target & 65535)
+                            if location is None or location[0] != role:
+                                break
+                            at = location[1]
                         else:
-                            break
+                            target = int.from_bytes(data[p:p+2], 'little'); p += 2
+                            if info.get('mapping') == 'HiROM' and info.get('profile', 'cartridge') in STANDARD:
+                                at = (window & ~65535) | target
+                            elif (info.get('mapping') == 'LoROM' or info.get('profile') in ('sufami-turbo', 'superfx')) and target >= 0x8000:
+                                at = (window & ~32767) | (target & 32767)
+                            else:
+                                break
                         body = data[at:at+192]
-                        if len(calls) >= 4 or b'\x40\x21' not in body or not (b'\x41\x21' in body or b'\x42\x21' in body):
+                        uploader = b'\x40\x21' in body and (b'\x41\x21' in body or b'\x42\x21' in body)
+                        if len(calls) >= 4 or not (uploader or b'\x0b\x42' in body):
                             break
-                        calls.append((p, window)); p, window = at, at
-                    elif op == 0x60 and calls:
-                        p, window = calls.pop()
+                        calls.append((p, window, op)); p, window = at, at
+                    elif op in (0x60, 0x6b) and calls and calls[-1][2] == (0x20 if op == 0x60 else 0x22):
+                        p, window, _ = calls.pop()
                     elif op == 0x08:
                         if len(saved_flags) >= 8:
                             break
@@ -409,7 +496,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             candidate.append((*place, byte))
                         if candidate:
                             writes.update(candidate)
-                            if len(writes) > 262144:
+                            if len(writes) > WRITE_BUDGET:
                                 raise ValueError('static writable-code variant budget exceeded')
                             receipt = dict(source=role, instruction_offset=p-3, bytes=count+1)
                             if receipt not in copies:
