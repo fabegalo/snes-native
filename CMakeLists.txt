@@ -27,6 +27,13 @@ endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wno-deprecated-declarations -Wno-deprecated-anon-enum-enum-conversion -Wno-parentheses)
 endif()
+# ares is written for wrapping signed arithmetic and without strict aliasing: its own build
+# passes both on every platform, so the hardware and AOT code compile under the same semantics.
+if(MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(/clang:-fwrapv /clang:-fno-strict-aliasing)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  add_compile_options(-fwrapv -fno-strict-aliasing)
+endif()
 add_library(snn-hardware STATIC "${ARES}/nall/nall/nall.cpp"
   "${ADAPT}/ares.cpp" "${ARES}/ares/ares/memory/fixed-allocator.cpp"
   "${ARES}/libco/libco.c" "${ARES}/thirdparty/qon/qon.cpp"

@@ -171,6 +171,14 @@ def ares_export_covers_preparation():
         assert any(name == p or name.startswith(p + '/') for p in package.ARES_PATHS), name
 
 
+def ares_compile_semantics():
+    """ares relies on wrapping signed arithmetic and no strict aliasing (its own build passes
+    both everywhere); every compiler branch of the build must keep them."""
+    text = (ROOT / 'CMakeLists.txt').read_text(encoding='utf-8')
+    assert 'add_compile_options(/clang:-fwrapv /clang:-fno-strict-aliasing)' in text
+    assert 'add_compile_options(-fwrapv -fno-strict-aliasing)' in text
+
+
 def zip_archive():
     """Every ZIP entry has the fixed past timestamp; file bytes and Unix modes are kept."""
     import os, zipfile
@@ -202,4 +210,5 @@ if __name__ == '__main__':
     package_verifier()
     zip_archive()
     ares_export_covers_preparation()
+    ares_compile_semantics()
     print('PASS: computed version, version channels, exported ares pin and package verification')

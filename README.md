@@ -165,9 +165,9 @@ accuracy is not claimed.
   what was recorded. Nothing is compiled while a game runs.
 - Keyboard keys are configurable; controller 1 (XInput on Windows, any SDL gamepad on Linux and
   macOS) has a fixed layout. Physical controllers and the save UI of each game are not certified.
-- Super FX games can run below full speed: the pixel-accurate PPU and the GSU dominate, and
-  Yoshi's Island measured about 45 fps (75% of NTSC) on a busy 8-core desktop. Idle-host speed
-  is not yet measured.
+- Super FX games have little speed margin: on an idle Ryzen 7 5700X3D Yoshi's Island ran at
+  62–71 fps (NTSC is 60), but at about 45 fps while other programs kept the processor busy. The
+  pixel-accurate PPU takes about half of the frame time.
 - Unsigned and unnotarized binaries; no automatic installer or self-update.
 
 ### Troubleshooting

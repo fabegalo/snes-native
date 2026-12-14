@@ -440,7 +440,22 @@ NTSC), at high priority while other projects kept about 8 logical processors bus
 profile of that run put about 45% of the time in the pixel-accurate PPU, about 10% in
 `CPU::step` synchronization and about 10% in the GSU path; the native dispatch functions took
 about 6%, including 2.6% in the sorted-key search. Zelda ran 36,000 frames at 67 fps under the
-same load. Whether Super FX games reach full speed on an idle host is not yet measured.
+same load.
+
+On the same Ryzen 7 5700X3D with the other projects stopped, the same 3,600 Yoshi's Island frames
+ran at 61.5–71.0 fps over seven runs (headless, no frame pacing) and Zelda's 6,000 scripted
+frames at 101–105 fps: both above NTSC speed, Yoshi's Island with little margin. Measurement-only
+builds, not kept, compared alternatives on Yoshi's Island with identical counters and twelve
+identical captured frames: ThinLTO with `/GS-` (ares' own release settings) ran 65.9–72.5 fps, no
+measurable gain; ares' default performance PPU ran 101–109 fps, so the pixel-accurate PPU costs
+about half of the frame time. It stays selected.
+
+ares compiles itself with `-fwrapv` and `-fno-strict-aliasing` on every platform; this build used
+neither, so ares code relying on wrapping signed arithmetic was undefined behavior here, and on
+Clang/GCC outside Windows also exposed to strict aliasing. Both are now passed to the hardware
+and the AOT code. With them, Yoshi's Island (3,600 frames) and Zelda (6,000 frames) reproduced
+their 65C816, SPC700 and GSU counts, nonzero audio, final SRAM and every captured frame exactly,
+at the same speed.
 
 The CI-built Windows x64 package of commit `cba2e37` (`snes-native-0.3.0-ci.24-windows-x64.zip`,
 SHA-256 `4cdd262e…a86e`) found two distribution defects on this real machine:
@@ -457,7 +472,8 @@ SHA-256 `4cdd262e…a86e`) found two distribution defects on this real machine:
   The clean-install smoke now also prepares the owned Super FX cartridge.
 
 Not established: Yoshi's Island beyond the first level's tutorial, its save at a level's end,
-Zelda beyond the opening, full speed of Super FX games on an idle host, and any PAL cartridge.
+Zelda beyond the opening, full speed of Super FX games while other programs load the computer, and
+any PAL cartridge.
 
 ## Reproduction and remaining qualification
 
