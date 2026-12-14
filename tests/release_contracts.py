@@ -161,9 +161,34 @@ def package_verifier():
         expect_error(lambda: verify(root), 'differ from the manifest')
 
 
+def zip_archive():
+    """Every ZIP entry has the fixed past timestamp; file bytes and Unix modes are kept."""
+    import os, zipfile
+    from package import archive, ZIP_TIME
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory) / 'package'
+        (root / 'scripts').mkdir(parents=True)
+        (root / 'CMakeLists.txt').write_bytes(b'project(x)\n')
+        tool = root / 'scripts/tool.sh'
+        tool.write_bytes(b'#!/bin/sh\n' * 1000)
+        os.chmod(tool, 0o755)
+        destination = Path(directory) / 'snes-native-0.0.0-test-linux-x64.zip'
+        archive(root, destination)
+        with zipfile.ZipFile(destination) as files:
+            items = {i.filename: i for i in files.infolist()}
+            assert set(items) == {'snes-native-0.0.0-test-linux-x64/CMakeLists.txt',
+                                  'snes-native-0.0.0-test-linux-x64/scripts/tool.sh'}, items
+            for name, item in items.items():
+                assert item.date_time == ZIP_TIME, (name, item.date_time)
+                assert files.read(name) == (root / name.split('/', 1)[1]).read_bytes()
+            if os.name != 'nt':
+                assert items['snes-native-0.0.0-test-linux-x64/scripts/tool.sh'].external_attr >> 16 & 0o777 == 0o755
+
+
 if __name__ == '__main__':
     versions()
     computed_version()
     ares_pin()
     package_verifier()
+    zip_archive()
     print('PASS: computed version, version channels, exported ares pin and package verification')

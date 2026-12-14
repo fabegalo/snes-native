@@ -27,6 +27,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import compute_version  # noqa: E402
 from verify_package import verify  # noqa: E402
 
+# Timestamp of every ZIP entry: before any build, in every time zone (see archive()).
+ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 PLATFORMS = [f'{system}-{arch}' for system in ('windows', 'linux', 'macos') for arch in ('x64', 'arm64')]
 # Platforms whose packaged sessions ran with original software on real hardware (docs/evidence.md).
 EXECUTION_VALIDATED = {'windows-x64'}
@@ -301,7 +303,14 @@ def archive(output, destination):
                         item.external_attr = (0o120777) << 16
                         files.writestr(item, os.readlink(path))
                     elif path.is_file():
-                        files.write(path, top + '/' + path.relative_to(output).as_posix())
+                        # ZIP stores local time without a zone, and Windows and macOS extract it as
+                        # the user's local time. The runner's UTC build time then lies in the future
+                        # west of UTC and CMake/Ninja regenerate forever; a fixed past time cannot.
+                        item = zipfile.ZipInfo.from_file(path, top + '/' + path.relative_to(output).as_posix())
+                        item.date_time = ZIP_TIME
+                        item.compress_type = zipfile.ZIP_DEFLATED
+                        with path.open('rb') as stream, files.open(item, 'w') as entry:
+                            shutil.copyfileobj(stream, entry, 1024 * 1024)
             with zipfile.ZipFile(pending) as files:
                 if files.testzip() is not None:
                     raise ValueError('ZIP verification failed')
