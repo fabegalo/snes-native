@@ -400,6 +400,39 @@ different size is refused, the previous save is backed up) and key binding/reset
 Linux, macOS and Windows ARM64 packages were not built or run locally; they depend on the
 first CI run.
 
+## 2026-12-14: first Super FX game, Zelda gameplay and battery persistence
+
+Host: Windows x64, same toolchain and ares pin. Headless runs used `--deterministic-entropy`,
+private state and recorded input. Other projects' compilers kept 10–13 of 16 logical
+processors busy, so no elapsed time below is a speed measurement.
+
+Super Mario World 2: Yoshi's Island (USA) (Rev 1), SHA-256
+`bd763c1a56365c244be92e6cffefd318780a2a19eda7d5baf1c6d5bd6c1b3e06` (GSU-2, 32 KiB battery
+RAM), first stopped cold with `AOT_MISS cpu=cpu pc=0x7ede44` at frame 70. A routine at
+`$00:8288`, called by JSL with its arguments in direct page, DMAs `$00:C000-FFFF` to
+`$7E:C000` through WMDATA. The static analysis now models ROM-to-WRAM DMA and follows JSR/JSL
+into DMA routines (see the architecture); it placed that 16 KiB copy with no capture.
+
+| Cold preparation and native execution | Result |
+| --- | --- |
+| Yoshi's Island, 1,800 frames, no input | Original intro story; 21,513,841 65C816, 7,628,111 SPC700 and 35,935,322 GSU operations; 1,115,851 nonzero of 1,437,569 sample frames; no miss |
+| Same machine, 10,800 frames, recorded Start/A then Right/B | File menu, new-game cutscene, then level 1-1 under player control (Yoshi carrying Baby Mario, the star countdown, tutorial boxes); 115,512,713 65C816, 45,410,761 SPC700 and 269,748,981 GSU operations; 8,238,118 nonzero of 8,625,726 sample frames; 6,783 pressed polls; no miss |
+| Zelda: A Link to the Past (USA), 6,000 frames, recorded input | Title, name registration, the opening message, then Link walking around his house under input; 77,138,022 65C816 and 25,649,207 SPC700 operations; no miss |
+| New Zelda process with that SRAM | *Player Select* shows the registered file with three hearts: the game's own save path, at file-creation level |
+
+Battery RAM was written only after a normal exit; a killed process or an AOT stop lost all
+progress of the session. The supervisor now writes changed battery memories about every two
+seconds and also after an AOT stop. `tests/preparation_smoke.py` kills a running owned-fixture
+session and stops another on unprepared WRAM code; both kept the byte the cartridge wrote.
+
+Regressions after these changes, fresh caches, 600 frames: Super Mario World and Donkey Kong
+Country Rev 2 reproduced their recorded counters exactly; Donkey Kong Country 2 reproduced its
+65C816/SPC700 counts, with 343,291 instead of 343,298 nonzero sample frames (power-on entropy,
+no `--deterministic-entropy` in that test). Fourteen static-analysis contracts pass.
+
+Not established: Yoshi's Island beyond the first level's tutorial, its save at a level's end,
+Zelda beyond the house, real-time speed of either game on an idle host, and any PAL cartridge.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

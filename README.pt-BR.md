@@ -133,19 +133,27 @@ chave do cache.
 Só o que foi medido é afirmado; as [evidências](docs/evidence.md) datadas têm os hashes,
 contadores e limites exatos. A validação desta versão usou o pacote Windows x64 extraído.
 
-| Software | Resultado |
-| --- | --- |
-| Super Mario World (USA) | Preparação a frio sem capturas; título, criação de arquivo e Yoshi's House com entrada gravada; save de bateria gravado e recarregado; o mantenedor relatou boa imagem, som audível e controles funcionando |
-| Donkey Kong Country (USA) Rev 2 | Preparação a frio; primeira fase jogada, Game Over e seleção de arquivo com entrada gravada; o mantenedor relatou boa imagem, som e controles |
-| Donkey Kong Country 2 (USA) Rev 1 | Preparação a frio; primeira fase jogada com entrada gravada |
-| Gothicvania v1.0.0 (homebrew) | Gráficos da fase, pulo/ataque e Reset do console com entrada gravada |
-| BS-X (Japão) Rev 1, cartucho original | Registro de nome e cidade; registro mantido numa nova sessão. Sem memory pack ou transmissão |
-| BIOS do Sufami Turbo com um cartucho Sufami Turbo | Do menu da BIOS até a partida do jogo do slot A com entrada gravada |
+As colunas são etapas cumulativas: **Importação** (identidade no catálogo, hash, placa e chips),
+**Boot** (preparação a frio e, depois, o título ou menu do próprio cartucho no caminho nativo,
+sem miss), **Gameplay** (uma fase ou cena sob entrada do jogador), **Save do jogo** (gravado pelo
+jogo e mostrado de novo pelo jogo numa nova sessão) e **Campanha** (jogada até o final).
 
-Experimental, sem nenhum jogo comercial validado: uPD7725 (família DSP-1), Super FX e
-SA-1 (apenas programas de teste próprios), Super Game Boy (apenas fixture de ligação),
-transmissões e memory packs do BS-X, slot B do Sufami Turbo. Nenhum jogo está certificado
-como completo, e não se afirma fidelidade ao console físico.
+| Software | Importação | Boot | Gameplay | Save do jogo | Campanha | Observações |
+| --- | --- | --- | --- | --- | --- | --- |
+| Super Mario World (USA) | ✓ | ✓ | ✓ | gravado | — | Criação de arquivo e Yoshi's House; o save recarrega por hash, ainda não mostrado pelo jogo; mantenedor: boa imagem, som e controles |
+| Donkey Kong Country (USA) Rev 2 | ✓ | ✓ | ✓ | — | — | Primeira fase, Game Over, seleção de arquivo; mantenedor: boa imagem, som e controles |
+| Donkey Kong Country 2 (USA) Rev 1 | ✓ | ✓ | ✓ | — | — | Primeira fase |
+| Super Mario World 2: Yoshi's Island (USA) Rev 1 (Super FX 2) | ✓ | ✓ | ✓ | — | — | Tutorial da fase 1-1; 270 milhões de operações GSU nativas em 10.800 quadros |
+| Zelda: A Link to the Past (USA) | ✓ | ✓ | ✓ | ✓ | — | Registro de nome, casa do Link; o arquivo registrado aparece no *Player Select* de uma nova sessão |
+| BS-X (Japão) Rev 1, cartucho original | ✓ | ✓ | ✓ | ✓ | — | Registro de nome e cidade, mantidos numa nova sessão. Sem memory pack ou transmissão |
+| BIOS do Sufami Turbo com um cartucho Sufami Turbo | ✓ | ✓ | ✓ | n/a | — | Do menu da BIOS até a partida do jogo do slot A |
+| Gothicvania v1.0.0 (homebrew) | ✓ | ✓ | ✓ | n/a | — | Gráficos da fase, pulo/ataque e Reset do console |
+
+O gameplay foi conduzido por entrada gravada, salvo quando há relato do mantenedor.
+Experimental, sem jogo comercial validado: uPD7725 (família DSP-1) e SA-1 (apenas programas de
+teste próprios), Super Game Boy (apenas fixture de ligação), transmissões e memory packs do
+BS-X, slot B do Sufami Turbo e todo cartucho PAL. Nenhum jogo está certificado como completo,
+e não se afirma fidelidade ao console físico.
 
 ### Limitações conhecidas
 

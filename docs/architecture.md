@@ -31,8 +31,10 @@ in that machinery. PPU Original uses the accurate implementation. S-DSP consumes
 the same APURAM written by the native SPC700; no host-generated substitute soundtrack
 or independent audio CPU is used. RESET calls the hardware's reset path in the same
 machine. Cartridge SRAM survives reset and is saved outside translation caches.
-Battery-backed cartridge RAM is persisted; volatile cartridge RAM is allocated
-without loading or writing a battery save file.
+Battery-backed cartridge and media RAM is persisted like a battery: changed bytes are
+written atomically about every two seconds, at exit and after an AOT stop (the machine halts
+before the unprepared instruction), never from a machine that failed to start. Volatile
+cartridge RAM is allocated without loading or writing a battery save file.
 
 ## Offline translation contract
 
@@ -101,8 +103,11 @@ assumption only adds a guarded variant that never matches), destinations in WRAM
 battery cartridge RAM following the declared LoROM/HiROM masks and the BS-X SRAM
 pages (`$10-17:5000-5FFF`), with BS-X ROM read through the MCC's power-on LoROM view; GSU
 work RAM and the CPU's GSU cache window over the GSU-RAM board's ROM views (a cache window
-byte is placed at all 32 possible CBR alignments, since CBR is unknown offline); small
-uploader call chains, and constant data/destination writes to the SNES audio ports.
+byte is placed at all 32 possible CBR alignments, since CBR is unknown offline); general
+DMA from ROM to WRAM through WMDATA (`$2180`, modes 0/2/6), with the channel registers, WMADD
+and `$420B` tracked like other constant stores and DAS/A1T/WMADD advanced in channel order;
+small JSR/JSL call chains into audio uploaders or DMA routines, carrying registers and
+direct-page cells; and constant data/destination writes to the SNES audio ports.
 I/O acknowledgement loops have an analysis-only fall-through summary; no hardware
 acknowledgement, upload or state is fabricated in the native machine. It also
 co-analyzes audio-driver loaders: when a constant CPU path ends an IPL upload with
