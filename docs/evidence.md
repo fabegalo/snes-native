@@ -471,6 +471,13 @@ SHA-256 `4cdd262e…a86e`) found two distribution defects on this real machine:
   6,000 frames with the same 65C816 count (77,138,022) and final SRAM as the development build.
   The clean-install smoke now also prepares the owned Super FX cartridge.
 
+Frame rate by region: the owned test cartridge, built once with the NTSC and once with the PAL
+country code, ran 3,000 headless frames each. The host receives 48 kHz audio, so samples per frame
+give the emulated frame rate: NTSC 2,395,990 samples (60.100 Hz; the console's 60.099 Hz), PAL
+2,879,380 samples (50.011 Hz; 50.007 Hz). With a window and the Windows audio device, which paces
+the session, 1,200 frames took 19.95 s on NTSC (60.16 fps) and 23.97 s on PAL (50.07 fps); the
+small excess is the audio queue filling at start. No PAL cartridge was available.
+
 Not established: Yoshi's Island beyond the first level's tutorial, its save at a level's end,
 Zelda beyond the opening, full speed of Super FX games while other programs load the computer, and
 any PAL cartridge.
