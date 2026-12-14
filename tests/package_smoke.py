@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'tests'))
 from verify_package import verify  # noqa: E402
 from preparation_smoke import fixture  # noqa: E402
+import superfx_smoke  # noqa: E402
 
 
 def main():
@@ -61,6 +62,15 @@ def main():
     assert len(saves) == 1 and saves[0].read_bytes()[16] == 0x5a, 'the owned RAM routine did not write its save'
     assert second['sram_loaded_sha256'] == first['sram_sha256'], 'the save did not survive a second session'
     assert not (data / 'state' / saves[0].parent.name / 'session.lock').exists()
+    # A coprocessor board needs the pinned board database from the exported ares subset.
+    gsu = superfx_smoke.fixture(content, 0x01)
+    run('prepare', str(gsu), '--ipl', str(ipl))
+    out = run('play', str(gsu), '--ipl', str(ipl), '--headless', '--frames', '30', timeout=600)
+    coprocessor = json.loads(next(line for line in out.splitlines() if line.startswith('{"contract"')))
+    assert not coprocessor['blocked'] and coprocessor['gsu_native'] > 0 and coprocessor['profile'] == 'superfx', coprocessor
+    gsu_saves = list((data / 'state/superfx').glob('*/save.ram'))
+    assert len(gsu_saves) == 1 and gsu_saves[0].read_bytes() == superfx_smoke.expected(), 'the owned GSU program results differ'
+    sessions.append(coprocessor)
     if (package / 'sdl3').is_dir():
         # The SDL 3 window/audio/input adapter, on SDL's dummy drivers (CI has no display or sound).
         env.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy')

@@ -34,7 +34,8 @@ PLATFORMS = [f'{system}-{arch}' for system in ('windows', 'linux', 'macos') for 
 EXECUTION_VALIDATED = {'windows-x64'}
 # The pinned ares subset the build and preparation read (all of ares/ares, ares/sfc, ares/gb,
 # ares/component, nall and libco; the thirdparty headers they include).
-ARES_PATHS = ['LICENSE', 'ares/ares', 'ares/sfc', 'ares/gb', 'ares/component', 'nall', 'libco',
+# Everything preparation reads from the pin: build sources and the board database (family.py).
+ARES_PATHS = ['LICENSE', 'ares/ares', 'ares/sfc', 'ares/gb', 'ares/component', 'ares/System/Super Famicom/boards.bml', 'nall', 'libco',
               'thirdparty/qon', 'thirdparty/sljit.h', 'thirdparty/sljitConfigPre.h', 'thirdparty/sljitConfigPost.h',
               'thirdparty/sljit/LICENSE', 'thirdparty/sljit/sljit_src', 'thirdparty/xxhash.h', 'thirdparty/sse2neon.h']
 SOURCES = ['CMakeLists.txt', 'deps.lock.json', 'LICENSE', 'README.md', 'README.pt-BR.md',

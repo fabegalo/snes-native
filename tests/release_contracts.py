@@ -161,6 +161,16 @@ def package_verifier():
         expect_error(lambda: verify(root), 'differ from the manifest')
 
 
+def ares_export_covers_preparation():
+    """Packages export only ARES_PATHS; every pinned file preparation reads must be among them,
+    or coprocessor boards fail to prepare in an installed package."""
+    import family, package
+    ares = (ROOT / 'external/ares').resolve()
+    for read in (family.ARES_BOARDS,):
+        name = read.resolve().relative_to(ares).as_posix()
+        assert any(name == p or name.startswith(p + '/') for p in package.ARES_PATHS), name
+
+
 def zip_archive():
     """Every ZIP entry has the fixed past timestamp; file bytes and Unix modes are kept."""
     import os, zipfile
@@ -191,4 +201,5 @@ if __name__ == '__main__':
     ares_pin()
     package_verifier()
     zip_archive()
+    ares_export_covers_preparation()
     print('PASS: computed version, version channels, exported ares pin and package verification')
