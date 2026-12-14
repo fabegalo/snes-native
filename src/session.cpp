@@ -322,13 +322,15 @@ struct Session : ares::Platform {
   }
   // Copies the live cartridge memories into their paks (ares System::save) and writes changes.
   void flush(){node->save();save(false);}
+  std::set<std::uint64_t> captureFrames;  // optional diagnostic: also keep these frames, bounded to 64
+  void writeFrame(const fs::path& file){
+    std::ofstream f(file,std::ios::binary);
+    f<<"P6\n"<<host.width<<' '<<host.height<<"\n255\n";
+    for(auto p:host.pixels){char b[3]={char(p>>16),char(p>>8),char(p)};f.write(b,3);}
+    if(!f)throw std::runtime_error("Frame capture write failed");
+  }
   void diagnostics(){
-    if(!host.pixels.empty()){
-      std::ofstream f(prepared/"last-frame.ppm",std::ios::binary);
-      f<<"P6\n"<<host.width<<' '<<host.height<<"\n255\n";
-      for(auto p:host.pixels){char b[3]={char(p>>16),char(p>>8),char(p)};f.write(b,3);}
-      if(!f)throw std::runtime_error("Frame capture write failed");
-    }
+    if(!host.pixels.empty())writeFrame(prepared/"last-frame.ppm");
     std::ofstream f(prepared/"last-audio.wav",std::ios::binary);
     auto w=[&](unsigned v,unsigned bytes){for(unsigned i=0;i<bytes;++i)f.put(char(v>>(i*8)));};
     f.write("RIFF",4);w(36+pcm.size()*2,4);f.write("WAVEfmt ",8);w(16,4);w(1,2);w(2,2);
@@ -342,7 +344,7 @@ static int run(int argc,char** argv){
   try{
     if(argc==2 && std::string(argv[1])=="--version"){std::cout<<"snes-native "<<SNN_VERSION<<'\n';return 0;}
     if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file] [--controls file] [--deterministic-entropy]");
-    bool headless=false;unsigned limit=0;fs::path input,controls,mediaState;
+    bool headless=false;unsigned limit=0;fs::path input,controls,mediaState;std::set<std::uint64_t> captures;
     std::map<std::string,fs::path> media;
     for(int i=6;i<argc;++i){
       std::string arg=argv[i];
@@ -352,6 +354,7 @@ static int run(int argc,char** argv){
       else if(arg=="--media" && i+2<argc){std::string role=argv[++i];if(!media.emplace(role,hostPath(fs::u8path(argv[++i]))).second)throw std::runtime_error("Duplicate media role");}
       else if(arg=="--input-script" && i+1<argc)input=fs::u8path(argv[++i]);
       else if(arg=="--controls" && i+1<argc)controls=fs::u8path(argv[++i]);
+      else if(arg=="--capture-frame" && i+1<argc){std::string v=argv[++i];size_t used;auto n=std::stoul(v,&used);if(used!=v.size()||n<1||n>36000||captures.size()>=64)throw std::runtime_error("Capture frames must be 1..36000, at most 64");captures.insert(n);}
       else if(arg=="--frames" && i+1<argc){std::string v=argv[++i];size_t used;auto n=std::stoul(v,&used);if(used!=v.size()||n<1||n>36000)throw std::runtime_error("Frame limit must be 1..36000");limit=n;}
       else throw std::runtime_error("Unknown native session argument");
     }
@@ -361,12 +364,14 @@ static int run(int argc,char** argv){
     s.mediaState=mediaState.empty()?s.state/"media":mediaState;s.mediaPaths=std::move(media);
     if(!input.empty())s.loadInput(input);
     if(!controls.empty())s.loadControls(controls);
+    s.captureFrames=std::move(captures);
     s.start(fs::u8path(argv[1]),fs::u8path(argv[2]));
     auto start=std::chrono::steady_clock::now();
     s.flush();  // seeds the change tracker with the loaded memories; writes a fresh cartridge's initial RAM
     std::uint64_t flushed=s.host.frames;
     while(!snn::blocked && s.host.poll() && (!limit||s.host.frames<limit)){
       s.node->run();
+      if(s.captureFrames.contains(s.host.frames) && !s.host.pixels.empty())s.writeFrame(s.prepared/("frame-"+std::to_string(s.host.frames)+".ppm"));
       if(s.host.frames-flushed>=120 && !snn::blocked){s.flush();flushed=s.host.frames;}  // about every two seconds
     }
     // An AOT stop halts the machine before the unprepared instruction; the battery memory holds
