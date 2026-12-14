@@ -297,20 +297,31 @@ struct Session : ares::Platform {
     {std::ofstream f(tmp,std::ios::binary);f.write(reinterpret_cast<const char*>(b.data()),b.size());f.close();if(!f)throw std::runtime_error("Persistent media write failed");}
     snn::replaceFile(tmp,file);
   }
-  void save(){
+  // Battery memory behaves like the cartridge's: what the running machine last wrote survives a
+  // window close, an AOT stop or a host crash. Only bytes produced by a successfully started
+  // machine are written, never a placeholder from a failed load.
+  std::map<fs::path,std::vector<unsigned char>> persisted;
+  void persist(const fs::path& file,std::vector<unsigned char> bytes,bool force){
+    auto known=persisted.find(file);
+    if(!force && known!=persisted.end() && known->second==bytes)return;
+    atomicSave(file,bytes);persisted[file]=std::move(bytes);
+  }
+  void save(bool force=true){
     if(snn::persistent_save() && snn::save_size()){
-      auto bytes=pakBytes(cartPak,"save.ram",snn::save_size());saveHash=digest(bytes);atomicSave(state/"save.ram",bytes);
+      auto bytes=pakBytes(cartPak,"save.ram",snn::save_size());saveHash=digest(bytes);persist(state/"save.ram",std::move(bytes),force);
     }
     for(const auto& [role,pak]:mediaPak){
       if(!snn::media_battery(role.c_str()))continue;
       if(role=="bs-flash"){
-        atomicSave(mediaDirectory(role)/"program.flash",pakBytes(pak,"program.flash",snn::media_size(role.c_str())));
+        persist(mediaDirectory(role)/"program.flash",pakBytes(pak,"program.flash",snn::media_size(role.c_str())),force);
         auto file=pak->read("flash.bml");
         if(!file || file->size()>65536)throw std::runtime_error("Invalid flash metadata size");
-        atomicSave(mediaDirectory(role)/"flash.bml",pakBytes(pak,"flash.bml",file->size()));
-      }else if(unsigned size=snn::media_ram_size(role.c_str()))atomicSave(mediaDirectory(role)/"save.ram",pakBytes(pak,"save.ram",size));
+        persist(mediaDirectory(role)/"flash.bml",pakBytes(pak,"flash.bml",file->size()),force);
+      }else if(unsigned size=snn::media_ram_size(role.c_str()))persist(mediaDirectory(role)/"save.ram",pakBytes(pak,"save.ram",size),force);
     }
   }
+  // Copies the live cartridge memories into their paks (ares System::save) and writes changes.
+  void flush(){node->save();save(false);}
   void diagnostics(){
     if(!host.pixels.empty()){
       std::ofstream f(prepared/"last-frame.ppm",std::ios::binary);
@@ -352,8 +363,15 @@ static int run(int argc,char** argv){
     if(!controls.empty())s.loadControls(controls);
     s.start(fs::u8path(argv[1]),fs::u8path(argv[2]));
     auto start=std::chrono::steady_clock::now();
-    while(!snn::blocked && s.host.poll() && (!limit||s.host.frames<limit))s.node->run();
-    s.diagnostics();s.node->unload();s.node={};if(!snn::blocked)s.save();
+    s.flush();  // seeds the change tracker with the loaded memories; writes a fresh cartridge's initial RAM
+    std::uint64_t flushed=s.host.frames;
+    while(!snn::blocked && s.host.poll() && (!limit||s.host.frames<limit)){
+      s.node->run();
+      if(s.host.frames-flushed>=120 && !snn::blocked){s.flush();flushed=s.host.frames;}  // about every two seconds
+    }
+    // An AOT stop halts the machine before the unprepared instruction; the battery memory holds
+    // what the cartridge wrote until then, as after a power-off.
+    s.diagnostics();s.node->unload();s.node={};s.save();
     auto& h=s.host;
     std::ostringstream result;
     result<<"{\"contract\":"<<snn::contract_version<<",\"version\":\""<<SNN_VERSION<<"\",\"rom_sha256\":\""<<snn::rom_sha256()

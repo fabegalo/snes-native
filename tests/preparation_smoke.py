@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,7 +13,7 @@ import snes
 from content import inspect, sha
 
 
-def fixture(directory):
+def fixture(directory, tail='80 fe'):
     rom = bytearray(32768)
     code = bytearray.fromhex('78 18 fb c2 30 a9 ff 1f 1b e2 20')
     # Build code which does not occur as a contiguous executable ROM block.
@@ -20,17 +21,48 @@ def fixture(directory):
     for n, byte in enumerate(routine):
         address = 0x7e173d+n
         code += bytes([0xa9, byte, 0x8f, address & 255, address >> 8 & 255, address >> 16])
-    code += bytes.fromhex('22 3d 17 7e a9 0f 8d 00 21 80 fe')
+    code += bytes.fromhex('22 3d 17 7e a9 0f 8d 00 21 ' + tail)
     rom[:len(code)] = code
     rom[0x7fc0:0x7fd5] = b'STATIC RAM AOT TEST'.ljust(21)
     rom[0x7fd5:0x7fda] = bytes([0x20, 2, 5, 1, 1])
     rom[0x7fdc:0x7fe0] = bytes.fromhex('cb ed 34 12')
     rom[0x7ffc:0x7ffe] = bytes.fromhex('00 80')
-    path = directory / 'static-ram.sfc'; path.write_bytes(rom)
+    path = directory / ('static-ram.sfc' if tail == '80 fe' else 'static-ram-miss.sfc'); path.write_bytes(rom)
     ipl = bytearray(64); ipl[:10] = bytes.fromhex('e8 aa c4 f4 e8 bb c4 f5 2f fe')
     ipl[62:] = bytes.fromhex('c0 ff')
     firmware = directory / 'owned-test-ipl.rom'; firmware.write_bytes(ipl)
     return path, firmware
+
+
+def battery_persistence(directory, args, command):
+    """Battery RAM written by the cartridge survives a killed host process and an AOT stop."""
+    state = directory / 'state-killed'
+    killed = command[:5] + [str(state)] + ['--headless', '--frames', '36000']
+    process = subprocess.Popen(killed, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and process.poll() is None:
+            save = state / 'save.ram'
+            try:
+                if save.read_bytes()[16] == 0x5a:
+                    break
+            except (OSError, IndexError):
+                pass
+            time.sleep(0.05)
+        assert process.poll() is None, 'the session ended before it could be killed'
+    finally:
+        process.kill(); process.wait()
+    data = (state / 'save.ram').read_bytes()
+    assert len(data) == 2048 and data[16] == 0x5a, 'a killed session lost the battery RAM it had written'
+    # Same cartridge, but control then jumps into WRAM that nothing prepared: the session stops.
+    rom, _ = fixture(directory, tail='5c 00 30 7e')
+    info, data = inspect(rom)
+    out, exe, discovery, _ = snes.prepare(info, data, args)
+    state, misses = directory / 'state-miss', directory / 'discovery-miss'
+    result = subprocess.run([str(exe), str(rom), command[2], str(out), str(misses), str(state), '--headless', '--frames', '120'],
+                            cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert result.returncode == 3 and 'AOT_MISS cpu=cpu pc=0x7e3000' in result.stderr, result.stderr
+    assert (state / 'save.ram').read_bytes()[16] == 0x5a, 'an AOT stop discarded the battery RAM the cartridge wrote'
 
 
 def main():
@@ -70,6 +102,7 @@ def main():
     assert not list(discovery.glob('*.bin')), 'the native session requested another preparation'
     if owned:
         assert (state / 'save.ram').read_bytes()[16] == 0x5a, 'the constructed RAM routine did not execute'
+        battery_persistence(directory, args, command)
     for path, digest in original.items():
         assert sha(path.read_bytes()) == digest, path
     print(json.dumps(dict(validation=str(directory), counters=counter), indent=2))
