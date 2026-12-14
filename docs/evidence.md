@@ -478,6 +478,12 @@ give the emulated frame rate: NTSC 2,395,990 samples (60.100 Hz; the console's 6
 the session, 1,200 frames took 19.95 s on NTSC (60.16 fps) and 23.97 s on PAL (50.07 fps); the
 small excess is the audio queue filling at start. No PAL cartridge was available.
 
+The Beta candidate `snes-native-0.3.3-ci.27-windows-x64.zip` (commit `34124fa`, SHA-256
+`6fce1ebb…4502`) passed `tests/package_smoke.py --launcher` on this machine in 172 s. From the same
+extraction, Yoshi's Island prepared in 177 s (hardware included) and ran 7,200 scripted frames,
+not blocked, with 193,720,581 GSU operations, as the earlier package did; Zelda prepared in 22 s
+and ran 6,000 frames with 77,138,022 native 65C816 operations and the same final SRAM.
+
 Not established: Yoshi's Island beyond the first level's tutorial, its save at a level's end,
 Zelda beyond the opening, full speed of Super FX games while other programs load the computer, and
 any PAL cartridge.
