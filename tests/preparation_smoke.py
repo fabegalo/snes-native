@@ -37,23 +37,40 @@ def fixture(directory, tail='80 fe'):
 def battery_persistence(directory, args, command):
     """Battery RAM written by the cartridge survives a killed host process and an AOT stop."""
     state = directory / 'state-killed'
+    state.mkdir()
+    save = state / 'save.ram'
+    seed = bytes(i % 251 for i in range(2048))
+    save.write_bytes(seed)
+    expected = seed[:16] + b'\x5a' + seed[17:]
     killed = command[:5] + [str(state)] + ['--headless', '--frames', '36000']
     process = subprocess.Popen(killed, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline and process.poll() is None:
-            save = state / 'save.ram'
             try:
-                if save.read_bytes()[16] == 0x5a:
-                    break
-            except (OSError, IndexError):
-                pass
+                snapshot = save.read_bytes()
+            except PermissionError:
+                continue
+            assert snapshot in (seed, expected), 'partial battery image became visible'
+            if snapshot == expected:
+                break
             time.sleep(0.05)
+        else:
+            raise AssertionError('no complete periodic checkpoint before interruption')
         assert process.poll() is None, 'the session ended before it could be killed'
     finally:
         process.kill(); process.wait()
-    data = (state / 'save.ram').read_bytes()
-    assert len(data) == 2048 and data[16] == 0x5a, 'a killed session lost the battery RAM it had written'
+    assert save.read_bytes() == expected and not (state / 'save.ram.tmp').exists()
+    restart = command[:5] + [str(state), '--headless', '--frames', '120']
+    resumed = subprocess.run(restart, cwd=ROOT, capture_output=True, text=True, timeout=180, check=True)
+    counters = json.loads(next(line for line in resumed.stdout.splitlines() if line.startswith('{"contract"')))
+    assert counters['sram_loaded_sha256'] == sha(expected) and save.read_bytes() == expected
+    # Block staging a replacement. The old image must survive the failed flush.
+    save.write_bytes(seed)
+    (state / 'save.ram.tmp').mkdir()
+    failed = subprocess.run(restart, cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert failed.returncode == 1 and 'Persistent media write failed' in failed.stderr, failed.stderr
+    assert save.read_bytes() == seed
     # Same cartridge, but control then jumps into WRAM that nothing prepared: the session stops.
     rom, _ = fixture(directory, tail='5c 00 30 7e')
     info, data = inspect(rom)
