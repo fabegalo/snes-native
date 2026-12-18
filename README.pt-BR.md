@@ -133,21 +133,29 @@ chave do cache.
 Só o que foi medido é afirmado; as [evidências](docs/evidence.md) datadas têm os hashes,
 contadores e limites exatos. A validação desta versão usou o pacote Windows x64 extraído.
 
-As colunas são etapas cumulativas: **Importação** (identidade no catálogo, hash, placa e chips),
-**Boot** (preparação a frio e, depois, o título ou menu do próprio cartucho no caminho nativo,
-sem miss), **Gameplay** (uma fase ou cena sob entrada do jogador), **Save do jogo** (gravado pelo
-jogo e mostrado de novo pelo jogo numa nova sessão) e **Campanha** (jogada até o final).
+**Já observamos gameplay no Windows x64 em 6 dos 20 jogos comerciais previstos para a primeira Stable.**
+São cinco cartuchos de SNES e um jogo de Sufami Turbo. Faltam 14 demonstrações de
+gameplay. Há mais um jogo de Game Boy sem o conjunto original do adaptador. BS-X,
+homebrew, testes próprios, revisões e replays não aumentam essa contagem.
 
-| Software | Importação | Boot | Gameplay | Save do jogo | Campanha | Observações |
+A matriz reúne evidências de várias versões. Frio significa preparação sem capturas
+anteriores. A duração em quadros identifica uma sessão documentada. A recarga exige
+ver o arquivo no próprio jogo em outro processo. NT significa não testado.
+
+| Software | Frio | Boot | Gameplay e duração | Gravação | Recarga no jogo | Campanha |
 | --- | --- | --- | --- | --- | --- | --- |
-| Super Mario World (USA) | ✓ | ✓ | ✓ | gravado | — | Criação de arquivo e Yoshi's House; o save recarrega por hash, ainda não mostrado pelo jogo; mantenedor: boa imagem, som e controles |
-| Donkey Kong Country (USA) Rev 2 | ✓ | ✓ | ✓ | — | — | Primeira fase, Game Over, seleção de arquivo; mantenedor: boa imagem, som e controles |
-| Donkey Kong Country 2 (USA) Rev 1 | ✓ | ✓ | ✓ | — | — | Primeira fase |
-| Super Mario World 2: Yoshi's Island (USA) Rev 1 (Super FX 2) | ✓ | ✓ | ✓ | — | — | Tutorial da fase 1-1; 270 milhões de operações GSU nativas em 10.800 quadros |
-| Zelda: A Link to the Past (USA) | ✓ | ✓ | ✓ | ✓ | — | Registro de nome, casa do Link; o arquivo registrado aparece no *Player Select* de uma nova sessão |
-| BS-X (Japão) Rev 1, cartucho original | ✓ | ✓ | ✓ | ✓ | — | Registro de nome e cidade, mantidos numa nova sessão. Sem memory pack ou transmissão |
-| BIOS do Sufami Turbo com um cartucho Sufami Turbo | ✓ | ✓ | ✓ | n/a | — | Do menu da BIOS até a partida do jogo do slot A |
-| Gothicvania v1.0.0 (homebrew) | ✓ | ✓ | ✓ | n/a | — | Gráficos da fase, pulo/ataque e Reset do console |
+| Yoshi's Island (EUA) rev. 1, Super FX 2 | ✓ | ✓ | Relato anterior de 1-1, 36.000. Tutorial de boas-vindas nesta rodada, 7.200 | Inicialização | Três arquivos NEW | NT |
+| A Link to the Past (EUA) rev. 0 | ✓ | ✓ | Casa do Link, 6.000 | Registro | Slot 1, três corações | NT |
+| Super Mario World (EUA) rev. 0 | ✓ | ✓ | Yoshi's House, 2.700 | SRAM inalterada | Três arquivos vazios | NT |
+| Donkey Kong Country (EUA) rev. 2 | ✓ | ✓ | Primeira fase, 9.000 | Sem progresso | NT | NT |
+| Donkey Kong Country 2 (EUA) rev. 1 | ✓ | ✓ | Pirate Panic, 9.000 | Inicialização | Arquivos vazios | NT |
+| Sailor Moon S Fuwa Fuwa Panic 2 (Japão), Sufami Turbo A | ✓ | ✓ | Partida, 3.600 | n/a | n/a | NT |
+| Donkey Kong (World) rev. 1, Super Game Boy | NT | NT | NT | NT | NT | NT |
+| BS-X (Japão) rev. 1, sem transmissão | ✓ | ✓ | Cidade, 6.200 | Registro | Cidade | NT |
+| Gothicvania v1.0.0 (homebrew) | ✓ | ✓ | Pulo e ataque, 600 | n/a | n/a | NT |
+
+As principais lacunas são desempenho sustentado com áudio, progresso confirmado após
+uma fase, mais jogos comerciais com PAL e coprocessadores e campanhas completas.
 
 O gameplay foi conduzido por entrada gravada, salvo quando há relato do mantenedor.
 Experimental, sem jogo comercial validado: uPD7725 (família DSP-1) e SA-1 (apenas programas de

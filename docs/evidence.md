@@ -488,6 +488,162 @@ Not established: Yoshi's Island beyond the first level's tutorial, its save at a
 Zelda beyond the opening, full speed of Super FX games while other programs load the computer, and
 any PAL cartridge.
 
+## Windows x64 follow-up to v0.3.3-beta.1
+
+Local baseline `67d5a59` differs from the tagged `34124fa` only in this document.
+The historical CI candidate above and the local developer builds below are separate
+evidence. No other platform was tested here. The six commercial games with gameplay
+leave 14 to reach 20. Seven commercial payloads are present, leaving at least 13
+more to source even if the Game Boy case becomes runnable. No campaign was tested.
+The README tables give cumulative stages and durations, including older runs.
+
+| Local payload (SHA-256 prefix) | Region, revision | Profile and hardware | Best in-game evidence across runs |
+| --- | --- | --- | --- |
+| Yoshi's Island `bd763c1a56365c24` | NTSC-U 1 | superfx, LoROM GSU-RAM, GSU-2, 32 KiB | Earlier 1-1 report at 36,000 frames. Welcome tutorial here, 7,200 frames. Three NEW slots on reload |
+| A Link to the Past `66871d66be19ad2c` | NTSC-U 0 | cartridge, LoROM, 8 KiB | House, 6,000 frames. Registration reloaded |
+| Super Mario World `0838e531fe22c077` | NTSC-U 0 | cartridge, LoROM, 2 KiB | Yoshi's House historically. Intro and three empty slots on local reload |
+| Donkey Kong Country `628147468c353928` | NTSC-U 2 | cartridge, HiROM, 2 KiB | First level, 9,000 frames. No progress saved |
+| Donkey Kong Country 2 `b79c2bb86f6fc76e` | NTSC-U 1 | cartridge, HiROM, 2 KiB | Pirate Panic, 9,000 frames. Empty files on reload |
+| Sailor Moon S Fuwa Fuwa Panic 2 `f73bda08743565e0` | Japan, revision unverified | sufami-turbo, STBIOS `edacb453da14f825`, slot A | Match, 3,600 frames. No battery |
+| Donkey Kong `b490c89efe718633` | World 1 | SGB enhanced, MBC1, 8 KiB | Secondary media inspected only. Original SGB cartridge and GB boot ROM unavailable |
+
+The original Japanese BS-X Rev 1 town (6,200 frames and a second visit) and
+Gothicvania v1.0.0 (600 frames) remain separate system and homebrew results.
+No PAL, SA-1 or DSP commercial game was available. A DSP board alone cannot
+identify the DSP-1 variant. Verification needs the matching 8 KiB program and data
+dump. The synthetic HiROM battery case uses SHVC-1K1B-01 and an owned program.
+
+### Local cold runs
+
+Windows x64 Release, source fingerprint `539ce086b4` (runtime and scripts at
+`e0e602a`), version `0.3.5-dev`. Run `python tests/preparation_smoke.py ROM --frames N`
+serially in the developer shell with the authorized SPC700 IPL. Each began with
+empty discovery and state. All returned 0, the expected ROM identity and no miss.
+These are headless runs without input under load. Durations include preparation
+and execution and do not measure maximum speed.
+
+| Cartridge | Executable SHA-256 prefix | Frames | Nonzero stereo frames | Wall seconds |
+| --- | --- | ---: | ---: | ---: |
+| Yoshi | `5ff90ac9a213` | 1,800 | 1,115,851 | 230.74 |
+| Mario | `d29733ffd24a` | 600 | 238,284 | 247.71 |
+| Zelda | `2bf43b5ae93f` | 600 | 173,398 | 197.39 |
+| DKC2 | `706e01db6400` | 600 | 343,300 | 234.37 |
+| DKC | `7e451355d53c` | 600 | 277,203 | 181.46 |
+
+### Isolated replay and storage checks
+
+Older local machines, checked against their manifests, had no captured variants.
+For both games start with private empty state, hold Start for five frames every
+45 frames from 90 and A for five every 50 from 280 (start indices below 1,200).
+Stop at 1,500. Copy only save.ram to another private root and launch a new process.
+
+* Zelda executable `6f3e9369701c019b`, 220 pressed polls, 891,172 nonzero sample
+  frames, 40,182 ms. The opening message was visible. Start at [1060,1065) and
+  stop at 1,250 (29,494 ms). The loaded hash matched `f9dff82cc8cbbfe3`,
+  the source copy remained unchanged and Player Select showed **1. G** with
+  three hearts and two empty slots. This proves registration, not later progress.
+* Mario executable `126087ae2cef7807`, 193 pressed polls, 727,245 nonzero sample
+  frames, 45,881 ms. The introduction appeared, but the initial and final SRAM
+  hashes both began `d0ff1b29`. Reloading those bytes proves no progression.
+
+Repeated on the current machines with `--deterministic-entropy`. Zelda reproduced
+the same registration, loaded hash, player selection and three hearts (35,046 +
+45,012 ms). Mario reached the introduction at 2,700 frames (56,593 ms), still
+with unchanged SRAM. Start at [505,510) in the second process showed **EMPTY**
+in all three slots at frame 600 (11,364 ms). The earlier hash check cannot
+establish file creation. Both source saves were unchanged after the copied runs.
+Mario also passed `tests/native_smoke.py --require-sound`, including invalid
+ROM, IPL, board and SRAM length controls.
+
+The 10,500-frame Yoshi attempt timed out after 480 seconds. A separate 7,200-frame
+run (244,950 ms) reached *Welcome To Yoshi's Island*, lost Baby Mario and repeated
+the tutorial. It retired 180,100,691 GSU operations with 9,583 pressed polls and
+4,888,222 nonzero stereo frames. The new process loaded the same `06e96174` SRAM
+prefix and showed three **NEW** slots at frame 600. The tutorial title alone
+does not establish entry into numbered stage 1-1.
+
+To reproduce that route with deterministic entropy, use five-frame presses
+(first frame, exclusive stop for start indices, stride) of Start (90,5000,42),
+A (110,5000,47) and B (900,10500,95). Hold Right from 2500 to 10500 and add
+56-frame B presses (2500,10500,71). On reload use only Start (90,610,42)
+and A (110,760,47). Inspect the game's own file screen with `--capture-frame 600`.
+
+The owned WRAM regression now checks complete old/new snapshots around a periodic
+replacement, kills only its child after the checkpoint, verifies the loaded hash
+in a new process and blocks temporary-file creation to check preservation on error.
+The deliberate jump to unpopulated WRAM at `$7E:3000` returned 3 and retained SRAM.
+The owned routine at `$7E:173D` is assembled by constant stores. No code is produced
+for the negative control's destination.
+
+Local owned 30-frame fixtures passed `sa1_smoke.py` (763,680 / 904,955 native
+operations), `necdsp_smoke.py` (3,783,616 base and 3,783,615 / 4,524,778 extended)
+and `superfx_smoke.py` (87 / 87). The pairs use NTSC-U and PAL headers. On both
+GSU cases enabling `--timing` preserved deterministic counters, final pixels,
+captured PCM and SRAM byte for byte. A bounded run reports intervals between
+completed host video callbacks, excluding startup. Windows windowed runs also
+count previous waveOut buffers already finished at the next submission. This
+cannot measure lost samples at the physical output.
+
+For Yoshi, run the first 600 frames of the route above with fresh state,
+`--timing --deterministic-entropy --frames 600`, once windowed and once with
+`--headless`. No project build ran during the pair. Under the prevailing host
+load these are observed rates, not a hardware ceiling or a PAL result.
+
+| Mode | Elapsed | Observed fps | Frame interval p50 / p95 / max (ms) | Queue drains |
+| --- | ---: | ---: | --- | ---: |
+| Win32, waveOut, scripted input | 31.687 s | 18.94 | 42.855 / 110.982 / 248.252 | 331 |
+| Unpaced headless | 21.283 s | 28.19 | 31.248 / 60.384 / 126.640 | n/a |
+
+Both reported 22,219,106 GSU operations, 117 pressed polls, 210,457 nonzero
+stereo frames of 479,144 and identical final pixels, PCM and SRAM. The emulated
+NTSC cadence from the samples is about 60.11 Hz. The historical region-code
+comparison above remains fixture-only. No physical input or output was measured.
+
+The isolated BS-X fixture stopped at `AOT_MISS cpu=cpu pc=0x700100`. Its
+65C816 stores construct a routine in MCC download RAM before JSL. Static analysis
+had only recognized the battery window. The offline candidates now cover the
+power-on PSRAM windows 70–77 and 20–3F:6000–7FFF using the pinned MCC offsets.
+Live address resolution and byte guards are unchanged. With the fix in
+`8ef1012`, pass the BS-X outputs from `tests/family_smoke.py::fixtures` to
+`tests/preparation_smoke.py ROM --ipl IPL --bs-memory PACK --frames 90`.
+The first clean run completed 1,417,793 CPU operations, with no captured inputs
+or retry. Save bytes 16–17 were 35 63 hex, from download RAM and pack code.
+
+The complete isolated family run finished 90 frames each for Sufami Turbo,
+SGB1, SGB2 and BS-X. Saves from earlier media remained byte-identical.
+The initial full rebuild timed out, so the fixtures now share the incremental
+hardware build while keeping private state. The test also uses extended paths on
+Windows for capture enumeration and cleanup. The old enumeration could miss
+an existing 375-character capture path. Sufami reported 0.3.5-dev and the other
+three 0.3.6-dev as local fixes advanced the computed development version.
+
+### Preparation and installation
+
+Overlapping CMake configurations in the same build tree caused Ninja recompaction
+failures and a module rejected by the ROM hash guard before boot. This was a build
+race, not a missing instruction. The preparation lock covers cache verification,
+generation, configuration, compilation and publication. The regression checks
+exclusion from a second process and reacquisition after close.
+
+Only the older Windows x64 Alpha 1 ZIP was locally available. Extracted under
+`Instalação SNES`, it failed the current package smoke check before execution
+because the exported Super Famicom boards.bml was missing. The Beta export list
+already includes it. The verifier now rejects an internally consistent manifest
+that omits this dependency. This negative control does not qualify a Beta install.
+
+### Stable blockers in order of impact
+
+1. Reproduce the Super FX pacing and audio problem on an idle machine, then
+   profile the limiting path with matched pictures, sound and input.
+2. Complete a numbered Yoshi stage and verify progression on the file screen.
+   Later routes crossed the bridge with Baby Mario but stalled at the climb.
+   No native fault was observed there. Reach a save point in Mario and both
+   DKC games and verify later Zelda progress.
+3. Close the 14-game gameplay gap with authorized media, including real PAL,
+   SA-1 and DSP variants, then extend coverage through endings.
+4. Repeat the extracted Beta install on a Unicode path, test physical controls
+   and validate each target separately. No CI or release action ran here.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.
