@@ -8,6 +8,16 @@ from ram_aot import constant_writes, upload_blocks, discover, game_boy_writes, r
 
 
 class WritableCodeContracts(unittest.TestCase):
+    def test_mcc_power_on_download_ram_candidates(self):
+        info = {'profile': 'bsx'}
+        writes, _ = constant_writes(info, {'rom': bytes.fromhex('e220a96b8f000170')})
+        self.assertIn((4, 0x100, 0x6b), writes)
+        self.assertEqual(ram_offset(info, 0x77, 0xffff), (4, 0x7ffff))
+        self.assertEqual(ram_offset(info, 0x20, 0x6000), ram_offset(info, 0x74, 0))
+        self.assertEqual(ram_offset(info, 0x3f, 0x7fff), (4, 0x7ffff))
+        for bank, address in [(0x78, 0), (0xf0, 0), (0x20, 0x8000)]:
+            self.assertIsNone(ram_offset(info, bank, address))
+
     def test_constructed_call_and_return_are_known_before_execution(self):
         program = bytes.fromhex('e230a9228d3d17a9608d4117')
         writes, _ = constant_writes({'profile': 'cartridge', 'mapping': 'LoROM'}, {'rom': program})

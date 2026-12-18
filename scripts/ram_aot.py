@@ -7,7 +7,7 @@ import struct
 from content import sha
 
 
-WRAM, CART_RAM, GSU_CACHE, SA1_IRAM = 2, 3, 16, 18
+WRAM, CART_RAM, DOWNLOAD_RAM, GSU_CACHE, SA1_IRAM = 2, 3, 4, 16, 18
 # Boards whose ROM and save RAM follow the standard LoROM/HiROM wiring (DSP boards add I/O only).
 STANDARD = {'cartridge': 'cartridge', 'necdsp': 'cartridge'}
 # Distinct (memory, offset, byte) CPU candidates; discover() also bounds their total bytes.
@@ -25,6 +25,13 @@ def ram_offset(info, bank, address):
     profile, size = STANDARD.get(info.get('profile', 'cartridge'), info.get('profile')), info.get('sram_bytes', 0)
     if profile == 'bsx' and 0x10 <= bank < 0x18 and 0x5000 <= address < 0x6000:
         return CART_RAM, ((bank - 0x10) << 12) | (address & 0xfff)
+    if profile == 'bsx':
+        # MCC::power selects mapping 1, low PSRAM enabled, selector 3.
+        # Only propose variants here. The live MCC still resolves every fetch.
+        if 0x70 <= bank <= 0x77:
+            return DOWNLOAD_RAM, ((bank & 7) << 16) | address
+        if 0x20 <= bank <= 0x3f and 0x6000 <= address < 0x8000:
+            return DOWNLOAD_RAM, (bank << 13) | (address & 0x1fff)
     if profile == 'superfx' and size:
         # GSU-RAM board: 70-71,f0-f1:0000-ffff and the first 8 KiB at 00-3f,80-bf:6000-7fff.
         if bank & 0x7f in (0x70, 0x71):
