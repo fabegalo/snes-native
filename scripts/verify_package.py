@@ -19,7 +19,8 @@ FORBIDDEN_SUFFIXES = {'.sfc', '.smc', '.swc', '.fig', '.bs', '.st', '.gb', '.gbc
                       '.ram', '.sav', '.ppm', '.wav', '.bml', '.zst'}
 FORBIDDEN_PARTS = {'.local', 'content', '.git', 'aot', 'discovery', 'state', 'catalog'}
 REQUIRED = ['VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.pt-BR.md', 'scripts/snes.py',
-            'scripts/update.py', 'launcher/probe.py', 'CMakeLists.txt', 'external/ares/LICENSE', 'external/ares-source.json']
+            'scripts/update.py', 'launcher/probe.py', 'CMakeLists.txt', 'external/ares/LICENSE', 'external/ares-source.json',
+            'external/ares/ares/System/Super Famicom/boards.bml']
 
 
 def check_binary(path, name, target):
@@ -62,7 +63,7 @@ def verify(root):
     if actual != expected:
         raise ValueError('package files differ from the manifest: ' + ', '.join(sorted(actual ^ expected)[:10]))
     for name in REQUIRED:
-        if name not in expected:
+        if name not in manifest['files'] or name in links:
             raise ValueError('required package file missing: ' + name)
     for name in sorted(expected):
         relative = PurePosixPath(name)

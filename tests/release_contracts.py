@@ -140,6 +140,12 @@ def package_verifier():
                                    and '__pycache__' not in p.parts})
             (root / 'package-manifest.json').write_text(json.dumps(manifest))
         seal()
+        # A self-consistent manifest can still omit the coprocessor database.
+        expect_error(lambda: verify(root), 'Super Famicom/boards.bml')
+        boards = root / 'external/ares/ares/System/Super Famicom/boards.bml'
+        boards.parent.mkdir(parents=True)
+        boards.write_bytes(b'board test\n')
+        seal()
         verify(root)
         (root / 'scripts/__pycache__').mkdir()
         (root / 'scripts/__pycache__/snes.pyc').write_bytes(b'')
