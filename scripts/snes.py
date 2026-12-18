@@ -1,5 +1,6 @@
 """Management launcher: import -> offline preparation -> native session."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -30,6 +31,25 @@ def write_json(path, value):
     tmp = path.with_suffix('.tmp')
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     os.replace(tmp, path)
+
+
+@contextmanager
+def build_lock(build):
+    """One CMake cache and generated guest directory serve all cartridges."""
+    build.mkdir(parents=True, exist_ok=True)
+    with (build / 'preparation.lock').open('a+b') as lock:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise ValueError(f'Cannot lock {build} for preparation: {error}') from error
+        # Closing the descriptor releases the OS lock, including on process exit.
+        yield
 
 
 def fingerprint(compiler):
@@ -75,27 +95,28 @@ def prepare(info, rom, args):
     out = LOCAL / 'aot' / key
     exe = out / ('snn-machine.exe' if os.name == 'nt' else 'snn-machine')
     stamp = out / 'manifest.json'
-    if exe.exists() and stamp.exists():
-        cached = json.loads(stamp.read_text(encoding='utf-8'))
-        if (cached.get('executable_sha256') == sha(exe.read_bytes())
-                and cached.get('boards_sha256') == sha((out / 'boards.bml').read_bytes())
-                and cached.get('identity') == json.loads(json.dumps(identity))):
-            return out, exe, discovery, media
-    generate(info, rom, ipl, discovery, out, media)
-    (out / 'boards.bml').write_text(board_text(info), encoding='utf-8', newline='\n')
-    build = BUILD
-    ccompiler = 'clang-cl' if os.name == 'nt' and Path(compiler).stem == 'clang-cl' else 'clang'
-    subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
-                    '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
-                    '-DPython3_EXECUTABLE=' + sys.executable,
-                    '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out),
-                    *(['-DSNN_SDL3=ON', '-DSDL3_DIR=' + str(SDL3 / 'lib/cmake/SDL3')] if SDL3.is_dir() else [])], check=True)
-    subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
-    shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX
-    write_json(stamp, dict(identity=identity, executable_sha256=sha(exe.read_bytes()),
-                          boards_sha256=sha((out / 'boards.bml').read_bytes()),
-                          preparation=json.loads((out / 'preparation.json').read_text(encoding='utf-8')),
-                          status='compiled; software execution unqualified'))
+    with build_lock(BUILD):
+        if exe.exists() and stamp.exists():
+            cached = json.loads(stamp.read_text(encoding='utf-8'))
+            if (cached.get('executable_sha256') == sha(exe.read_bytes())
+                    and cached.get('boards_sha256') == sha((out / 'boards.bml').read_bytes())
+                    and cached.get('identity') == json.loads(json.dumps(identity))):
+                return out, exe, discovery, media
+        generate(info, rom, ipl, discovery, out, media)
+        (out / 'boards.bml').write_text(board_text(info), encoding='utf-8', newline='\n')
+        build = BUILD
+        ccompiler = 'clang-cl' if os.name == 'nt' and Path(compiler).stem == 'clang-cl' else 'clang'
+        subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
+                        '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
+                        '-DPython3_EXECUTABLE=' + sys.executable,
+                        '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out),
+                        *(['-DSNN_SDL3=ON', '-DSDL3_DIR=' + str(SDL3 / 'lib/cmake/SDL3')] if SDL3.is_dir() else [])], check=True)
+        subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
+        shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX
+        write_json(stamp, dict(identity=identity, executable_sha256=sha(exe.read_bytes()),
+                              boards_sha256=sha((out / 'boards.bml').read_bytes()),
+                              preparation=json.loads((out / 'preparation.json').read_text(encoding='utf-8')),
+                              status='compiled; software execution unqualified'))
     return out, exe, discovery, media
 
 

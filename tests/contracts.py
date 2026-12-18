@@ -1,6 +1,7 @@
 """Small negative controls for content parsing, wiring and offline codegen."""
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -99,6 +100,23 @@ class Contracts(unittest.TestCase):
             meta, _ = inspect(p)
             self.assertEqual(meta['coprocessor'], 'Sufami Turbo')
             self.assertTrue(meta['executable_profile'])
+
+
+class PreparationTests(unittest.TestCase):
+    def test_competing_builder_cannot_reconfigure_the_same_tree(self):
+        from snes import build_lock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / 'build'
+            command = [sys.executable, '-c',
+                       'from snes import build_lock; from pathlib import Path; import sys\n'
+                       'with build_lock(Path(sys.argv[1])): pass', str(build)]
+            with build_lock(build):
+                result = subprocess.run(command, cwd=sys.path[0], capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Cannot lock', result.stderr)
+            with build_lock(build):
+                pass
 
 
 if __name__ == '__main__':
