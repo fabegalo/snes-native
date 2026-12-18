@@ -5,9 +5,11 @@ Run from the same C++ developer shell as scripts/snes.py.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -113,24 +115,25 @@ def fixtures(case, directory):
     return primary, directory / 'test-ipl.rom', media, expected
 
 
-def execute(case):
-    directory = ROOT / '.local/family-validation' / case
+def execute(case, data):
+    directory = data / case
     primary, ipl, media, expected = fixtures(case, directory)
     info, _ = inspect(primary)
     assert info['profile'] == case
     original = {path: sha(path.read_bytes()) for path in [primary, ipl, *media.values()]}
-    command = [sys.executable, str(ROOT / 'scripts/snes.py'), 'play', str(primary), '--ipl', str(ipl), '--headless', '--frames', '90']
+    command = [sys.executable, str(Path(__file__).resolve()), 'play', str(primary), '--ipl', str(ipl), '--headless', '--frames', '90']
     for role, path in media.items():
         command += ['--' + role, str(path)]
     for attempt in range(8):
-        discovery = ROOT / '.local/discovery' / info['sha256']
+        discovery = long_path(data / 'discovery' / info['sha256'])
         before = {p.name for p in discovery.rglob('*.bin')} if discovery.exists() else set()
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=300)
+        result = subprocess.run(command, cwd=ROOT, env=dict(os.environ, SNN_DATA_DIR=str(data)),
+                                capture_output=True, text=True, timeout=300)
         output = result.stdout + result.stderr
         (directory / 'last-run.log').write_text(output, encoding='utf-8')
         if result.returncode == 0:
             break
-        if result.returncode != 3 or 'AOT_MISS' not in output:
+        if case == 'bsx' or result.returncode != 3 or 'AOT_MISS' not in output:
             raise AssertionError(output[-12000:])
         after = {p.name for p in discovery.rglob('*.bin')} if discovery.exists() else set()
         if after == before:
@@ -142,21 +145,38 @@ def execute(case):
     if case.startswith('sgb'):
         assert counters['gb_native'] > 0 and counters['nonzero_audio'] > 0
     for role, (digest, index, value) in expected.items():
-        save = ROOT / '.local/state/media' / digest / 'save.ram'
+        save = data / 'state/media' / digest / 'save.ram'
         assert save.read_bytes()[index] == value, (case, role, save)
         if role == 'gb-rom':
             assert save.read_bytes()[1] == 0x42 and save.read_bytes()[2] & 1 == 0 and save.read_bytes()[3] == 0x55
     if case == 'bsx':
-        save = ROOT / '.local/state/bsx' / info['sha256'] / 'save.ram'
+        save = data / 'state/bsx' / info['sha256'] / 'save.ram'
         assert save.read_bytes()[16:18] == bytes([0x35, 0x63])
     for path, digest in original.items():
         assert sha(path.read_bytes()) == digest
     print(case, json.dumps(counters))
 
 
+def long_path(path):
+    return Path('\\\\?\\' + str(path)) if os.name == 'nt' else path
+
+
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['play']:
+        # Keep the same incremental hardware build as the other smoke tests.
+        # SNN_DATA_DIR isolates state, discovery, catalog and prepared machines.
+        import snes
+        snes.BUILD = ROOT / 'build'
+        sys.exit(snes.main())
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=['all', 'sufami-turbo', 'sgb1', 'sgb2', 'bsx'])
     args = parser.parse_args()
-    for case in ('sufami-turbo', 'sgb1', 'sgb2', 'bsx') if args.case == 'all' else (args.case,):
-        execute(case)
+    parent = ROOT / '.local/family-validation'
+    parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='snn-family-', dir=long_path(parent)) as tmp:
+        data = parent / Path(tmp).name
+        for case in ('sufami-turbo', 'sgb1', 'sgb2', 'bsx') if args.case == 'all' else (args.case,):
+            previous = {p: sha(p.read_bytes()) for p in (data / 'state').rglob('save.ram')}
+            execute(case, data)
+            for path, digest in previous.items():
+                assert sha(path.read_bytes()) == digest, path
