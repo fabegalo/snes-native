@@ -175,7 +175,16 @@ struct Session : ares::Platform {
   void attach(Node::Object n) override {
     if(auto s=n->cast<Node::Audio::Stream>()){s->setResamplerFrequency(48000);streams.push_back(s);}
   }
-  void video(Node::Video::Screen,const u32* d,u32 p,u32 w,u32 h) override {host.video(d,p,w,h);}
+  std::chrono::steady_clock::time_point lastFrame;
+  std::vector<std::int64_t> intervals;
+  void video(Node::Video::Screen,const u32* d,u32 p,u32 w,u32 h) override {
+    host.video(d,p,w,h);
+    if(host.measureTiming){
+      auto now=std::chrono::steady_clock::now();
+      if(host.frames>1)intervals.push_back(std::chrono::duration_cast<std::chrono::microseconds>(now-lastFrame).count());
+      lastFrame=now;
+    }
+  }
   void audio(Node::Audio::Stream) override {
     if(streams.empty())return;
     for(;;){
@@ -344,11 +353,12 @@ static int run(int argc,char** argv){
   try{
     if(argc==2 && std::string(argv[1])=="--version"){std::cout<<"snes-native "<<SNN_VERSION<<'\n';return 0;}
     if(argc<6)throw std::runtime_error("usage: snn-machine ROM IPL prepared discovery state [--headless --frames N] [--input-script file] [--controls file] [--deterministic-entropy]");
-    bool headless=false;unsigned limit=0;fs::path input,controls,mediaState;std::set<std::uint64_t> captures;
+    bool headless=false,timing=false;unsigned limit=0;fs::path input,controls,mediaState;std::set<std::uint64_t> captures;
     std::map<std::string,fs::path> media;
     for(int i=6;i<argc;++i){
       std::string arg=argv[i];
       if(arg=="--headless")headless=true;
+      else if(arg=="--timing")timing=true;
       else if(arg=="--deterministic-entropy")SuperFamicom::option("Deterministic Entropy","true");  // ares seeds power-on RAM/register noise with 0 instead of clock()
       else if(arg=="--media-state-dir" && i+1<argc)mediaState=hostPath(fs::u8path(argv[++i]));
       else if(arg=="--media" && i+2<argc){std::string role=argv[++i];if(!media.emplace(role,hostPath(fs::u8path(argv[++i]))).second)throw std::runtime_error("Duplicate media role");}
@@ -359,12 +369,15 @@ static int run(int argc,char** argv){
       else throw std::runtime_error("Unknown native session argument");
     }
     if(headless && !limit)throw std::runtime_error("Headless sessions require a frame limit");
+    if(timing && !limit)throw std::runtime_error("--timing requires --frames");
     snn::discovery=hostPath(fs::u8path(argv[4]));fs::create_directories(snn::discovery);
     Session s(headless);s.prepared=hostPath(fs::u8path(argv[3]));s.state=hostPath(fs::u8path(argv[5]));fs::create_directories(s.state);
     s.mediaState=mediaState.empty()?s.state/"media":mediaState;s.mediaPaths=std::move(media);
     if(!input.empty())s.loadInput(input);
     if(!controls.empty())s.loadControls(controls);
     s.captureFrames=std::move(captures);
+    s.host.measureTiming=timing;
+    if(timing)s.intervals.reserve(limit);
     s.start(fs::u8path(argv[1]),fs::u8path(argv[2]));
     auto start=std::chrono::steady_clock::now();
     s.flush();  // seeds the change tracker with the loaded memories; writes a fresh cartridge's initial RAM
@@ -386,7 +399,21 @@ static int run(int argc,char** argv){
           <<",\"audio_samples\":"<<h.samples<<",\"nonzero_audio\":"<<h.nonzero_audio
           <<",\"input_polls\":"<<h.input_polls<<",\"pressed_polls\":"<<s.pressedPolls
           <<",\"sram_loaded_sha256\":\""<<s.loadedSaveHash<<"\",\"sram_sha256\":\""<<s.saveHash
-          <<"\",\"elapsed_ms\":"<<std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count()<<"}\n";
+          <<"\",\"elapsed_ms\":"<<std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();
+    if(timing){
+      auto& times=s.intervals;
+      std::sort(times.begin(),times.end());
+      result<<",\"frame_intervals\":"<<times.size();
+      if(!times.empty()){
+        auto percentile=[&](size_t p){return times[(times.size()*p-1)/100];};
+        result<<",\"frame_p50_us\":"<<percentile(50)<<",\"frame_p95_us\":"<<percentile(95)
+              <<",\"frame_max_us\":"<<times.back();
+      }
+#ifdef _WIN32
+      if(!headless)result<<",\"waveout_queue_drains\":"<<h.audioQueueDrains;
+#endif
+    }
+    result<<"}\n";
     std::ofstream f(s.prepared/"session-result.json");f<<result.str();f.close();
     if(!f)throw std::runtime_error("Session result write failed");
     std::cout<<result.str();

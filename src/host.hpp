@@ -18,6 +18,8 @@ struct Host {
   unsigned width = 0, height = 0;
   std::uint64_t frames = 0, samples = 0, nonzero_audio = 0, input_polls = 0;
   bool headless = false;
+  bool measureTiming = false;
+  std::uint64_t audioQueueDrains = 0;
   std::string error;
   struct State;
   std::unique_ptr<State> state;

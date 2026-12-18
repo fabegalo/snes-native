@@ -197,6 +197,9 @@ void Host::audio(short l, short r) {
     hdr = {};
     hdr.lpData = reinterpret_cast<char *>(s.blocks[s.block].data());
     hdr.dwBufferLength = 4096;
+    // Check the preceding buffer before submission, excluding initial fill.
+    if (measureTiming && samples > 1024 && (s.headers[(s.block + 7) % 8].dwFlags & WHDR_DONE))
+      ++audioQueueDrains;
     if (waveOutPrepareHeader(s.audio, &hdr, sizeof(hdr)) ||
         waveOutWrite(s.audio, &hdr, sizeof(hdr))) {
       error = "waveOut submission failed";

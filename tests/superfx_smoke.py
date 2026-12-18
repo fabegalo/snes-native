@@ -106,12 +106,14 @@ def main():
         assert report['constant_write_variants'] >= len(WAIT) + len(CACHED), report
         assert f'{(16 << 32) | 0xf3}ull' in guest  # cache index 0 holds IWT, prepared statically
         state = directory / ('state-' + region)
-        command = [str(exe), str(rom_path), str(ipl), str(out), str(discovery), str(state), '--headless', '--frames', '30']
+        command = [str(exe), str(rom_path), str(ipl), str(out), str(discovery), str(state), '--headless', '--frames', '30', '--timing']
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
         (directory / f'result-{region}.log').write_text(result.stdout + result.stderr, encoding='utf-8')
         assert result.returncode == 0, result.stderr
         counters = json.loads(next(line for line in result.stdout.splitlines() if line.startswith('{"contract"')))
         assert not counters['blocked'] and counters['gsu_native'] > 0 and counters['profile'] == 'superfx', counters
+        assert counters['frame_intervals'] == 29 and 'waveout_queue_drains' not in counters
+        assert 0 <= counters['frame_p50_us'] <= counters['frame_p95_us'] <= counters['frame_max_us']
         save = (state / 'save.ram').read_bytes()
         want = expected()
         diff = [n for n in range(len(want)) if save[n] != want[n]]
