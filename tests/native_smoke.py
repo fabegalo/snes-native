@@ -42,9 +42,9 @@ def main():
             seed = bytes(i % 251 for i in range(info['sram_bytes']))
             seed_hash = hashlib.sha256(seed).hexdigest()
             (state / 'save.ram').write_bytes(seed)
-        def run(rom=args.rom, ipl=args.ipl, extra=()):
+        def run(rom=args.rom, ipl=args.ipl, extra=(), state_dir=tmp / 'state'):
             command = [str(args.machine.resolve()), str(rom.resolve()), str(ipl.resolve()),
-                       str(prepared.resolve()), str(tmp / 'discovery'), str(tmp / 'state'),
+                       str(prepared.resolve()), str(tmp / 'discovery'), str(state_dir),
                        '--headless', '--frames', str(args.frames), *extra]
             return subprocess.run(command, capture_output=True, text=True, timeout=120)
         result = run(extra=['--input-script', str(recording)])
@@ -62,11 +62,23 @@ def main():
         assert (prepared / 'last-audio.wav').stat().st_size > 44
         if info['sram_bytes'] and info['battery_backed']:
             assert counters['sram_loaded_sha256'] == seed_hash
-            assert (tmp / 'state/save.ram').stat().st_size == info['sram_bytes']
-            previous_save = counters['sram_sha256']
-            reloaded = run()
+            # Prove that the cartridge bytes alone suffice across sessions. Never
+            # infer in-game progress from an unchanged save or a self-reported hash.
+            saved = (state / 'save.ram').read_bytes()
+            assert len(saved) == info['sram_bytes']
+            digest = hashlib.sha256(saved).hexdigest()
+            assert counters['sram_sha256'] == digest
+            restored = tmp / 'restored'
+            restored.mkdir()
+            (restored / 'save.ram').write_bytes(saved)
+            report = prepared / 'session-result.json'
+            report.unlink()
+            reloaded = run(state_dir=restored)
             assert reloaded.returncode == 0, reloaded.stderr
-            assert json.loads((prepared / 'session-result.json').read_text())['sram_loaded_sha256'] == previous_save
+            loaded = json.loads(report.read_text())
+            assert not loaded['blocked'] and loaded['frames'] >= args.frames
+            assert loaded['sram_loaded_sha256'] == digest
+            assert loaded['sram_sha256'] == hashlib.sha256((restored / 'save.ram').read_bytes()).hexdigest()
         badrom = tmp / 'changed.sfc'
         data = bytearray(args.rom.read_bytes())
         data[-1] ^= 1
@@ -84,9 +96,13 @@ def main():
         assert rejection.returncode == 1 and 'Board contract hash differs' in rejection.stderr
         if info['sram_bytes'] and info['battery_backed']:
             (prepared / 'boards.bml').write_bytes(wiring)
-            (tmp / 'state/save.ram').write_bytes(b'bad')
-            rejection = run()
+            assert (state / 'save.ram').read_bytes() == saved
+            invalid = restored / 'save.ram'
+            invalid.write_bytes(b'bad')
+            rejection = run(state_dir=restored)
             assert rejection.returncode == 1 and 'SRAM length differs' in rejection.stderr
+            assert invalid.read_bytes() == b'bad'
+            assert (state / 'save.ram').read_bytes() == saved
         assert hashlib.sha256(args.rom.read_bytes()).hexdigest() == original_hash
         print('PASS: native retirement, video, PCM, recorded controller input, identities and read-only original')
 

@@ -500,7 +500,7 @@ The README tables give cumulative stages and durations, including older runs.
 | Local payload (SHA-256 prefix) | Region, revision | Profile and hardware | Best in-game evidence across runs |
 | --- | --- | --- | --- |
 | Yoshi's Island `bd763c1a56365c24` | NTSC-U 1 | superfx, LoROM GSU-RAM, GSU-2, 32 KiB | Earlier 1-1 report at 36,000 frames. Welcome tutorial here, 7,200 frames. Three NEW slots on reload |
-| A Link to the Past `66871d66be19ad2c` | NTSC-U 0 | cartridge, LoROM, 8 KiB | House, 6,000 frames. Registration reloaded |
+| A Link to the Past `66871d66be19ad2c` | NTSC-U 0 | cartridge, LoROM, 8 KiB | Lamp, outdoor rain and guard dialogue. Registration reloaded |
 | Super Mario World `0838e531fe22c077` | NTSC-U 0 | cartridge, LoROM, 2 KiB | Yoshi's House historically. Intro and three empty slots on local reload |
 | Donkey Kong Country `628147468c353928` | NTSC-U 2 | cartridge, HiROM, 2 KiB | First level, 9,000 frames. No progress saved |
 | Donkey Kong Country 2 `b79c2bb86f6fc76e` | NTSC-U 1 | cartridge, HiROM, 2 KiB | Pirate Panic, 9,000 frames. Empty files on reload |
@@ -554,6 +554,30 @@ in all three slots at frame 600 (11,364 ms). The earlier hash check cannot
 establish file creation. Both source saves were unchanged after the copied runs.
 Mario also passed `tests/native_smoke.py --require-sound`, including invalid
 ROM, IPL, board and SRAM length controls.
+
+Zelda USA, machine 6f3e9369701c019b above, empty state and deterministic entropy:
+the chest was open and the Lamp was visible in the HUD at frame 5,760, with 2,221
+pressed polls, 4,293,086 nonzero stereo frames and no miss. After the registration
+inputs above, append these half-open intervals (frame numbers from power-on):
+
+* A for 5 frames every 16 from 1200 through 2384, then for 10 at 2400, 2430,
+  2460, 2490, 2530, 2570, 2610, 2670, 2730, 2780, 2850, 2910, 2980, 3050, 3150, 3200.
+* Down 3220–3969, Right 3970–4037, Up 4040–4054, A 4057–4065.
+* A for 10 frames every 60 from 4110 through 4650, then at 4720 and 4780.
+* Down 4800–4860, Left 4870–4918, Down 4920–5120, Up 5200–5270,
+  Left 5290–5340 and Up 5360–5440.
+
+Outdoor branch: replace all inputs from frame 4920 with Down [4920,5300)
+and 5-frame A taps every 16 frames from 5010 through 5298. At frame 5,320,
+Link held the Lamp outside in the rain and a guard told him to go home.
+No miss, 2,296 pressed polls, 3,942,143 nonzero stereo frames.
+
+Only registration persisted. Copying just the 8 KiB save into fresh state and
+repeating the 1,250-frame reload above showed 1. G with three hearts. The loaded hash
+matched the pre-Lamp registration (f9dff82cc8cbbfe3). The new process wrote
+e0009e6d2da7b124 only to its private copy. The [opening game state](https://www.zsr.gg/alttp/general-knowledge/game-state)
+prevents saving progress before meeting the uncle. Do not count this route as a
+successful inventory reload.
 
 The 10,500-frame Yoshi attempt timed out after 480 seconds. A separate 7,200-frame
 run (244,950 ms) reached *Welcome To Yoshi's Island*, lost Baby Mario and repeated
@@ -638,7 +662,8 @@ that omits this dependency. This negative control does not qualify a Beta instal
 2. Complete a numbered Yoshi stage and verify progression on the file screen.
    Later routes crossed the bridge with Baby Mario but stalled at the climb.
    No native fault was observed there. Reach a save point in Mario and both
-   DKC games and verify later Zelda progress.
+   DKC games. For Zelda, reach the uncle in the passage, save after getting
+   the sword and check the inventory after reopening the file.
 3. Close the 14-game gameplay gap with authorized media, including real PAL,
    SA-1 and DSP variants, then extend coverage through endings.
 4. Repeat the extracted Beta install on a Unicode path, test physical controls
