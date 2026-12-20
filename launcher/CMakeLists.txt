@@ -45,6 +45,12 @@ qt_add_executable(snes-native WIN32 MACOSX_BUNDLE
 if(WIN32)
   target_sources(snes-native PRIVATE assets/app-icon.rc)
 endif()
+if(WIN32 AND NativeAchievements_DIR AND NOT TARGET Native::NativeAchievements)
+  find_package(NativeAchievements CONFIG REQUIRED NO_DEFAULT_PATH)
+endif()
+if(TARGET Native::NativeAchievements)
+  native_achievements_attach(snes-native src/main.cpp)
+endif()
 set_target_properties(snes-native PROPERTIES
   AUTOMOC ON
   OUTPUT_NAME snes-native

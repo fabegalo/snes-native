@@ -11,6 +11,9 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#if __has_include(<native_achievements_qt.hpp>)
+#include <native_achievements_qt.hpp>
+#endif
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -74,6 +77,9 @@ int main(int argc, char* argv[]) {
     qmlRegisterUncreatableType<nl::LogModel>("NativeLauncher.Backend", 1, 0, "LogModel", QStringLiteral("backend"));
 
     QQmlApplicationEngine engine;
+#if __has_include(<native_achievements_qt.hpp>)
+    native_ra::install(engine, native_ra::Console::Snes);
+#endif
     nl::Translation translation;
     QString applied;
     const auto translate = [&] {

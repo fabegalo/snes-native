@@ -52,6 +52,21 @@ def build_lock(build):
         yield
 
 
+def achievement_inputs(build):
+    # An opt-in SDK changes the linked host, even for the same original ROM.
+    cache = build / 'CMakeCache.txt'
+    if os.name != 'nt' or not cache.is_file():
+        return {}
+    for line in cache.read_text(encoding='utf-8').splitlines():
+        if line.startswith('NativeAchievements_DIR:'):
+            folder = line.partition('=')[2]
+            if not folder or folder.endswith('-NOTFOUND'):
+                return {}
+            return {name: sha((Path(folder) / name).read_bytes())
+                    for name in ('native_achievements.hpp', 'lib/NativeAchievements.lib')}
+    return {}
+
+
 def fingerprint(compiler):
     h = hashlib.sha256()
     # VERSION exists in packages and CI; a checkout's computed version follows from the hashed sources.
@@ -81,6 +96,7 @@ def prepare(info, rom, args):
                       for role, (meta, _) in media.items()}
     identity = dict(rom=info['sha256'], revision=info['revision'], region=info['region'],
                     profile=info['profile'], media=media_identity, ipl=sha(ipl), tool=fingerprint(compiler))
+    identity["achievements"] = achievement_inputs(BUILD)
     discovery = LOCAL / 'discovery' / info['sha256'] / sha(ipl)
     if media_identity:
         discovery = discovery / sha(json.dumps(media_identity, sort_keys=True).encode())

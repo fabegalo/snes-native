@@ -1,4 +1,6 @@
 {
+  "Account": "Conta",
+  "Casual achievements for supported cartridges. Sign out to disable.": "Conquistas no modo casual para cartuchos compatíveis. Saia da conta para desativar.",
   "%1 cartridges use hardware the native machine does not implement yet.": "Cartuchos %1 usam hardware que a máquina nativa ainda não implementa.",
   "%1 game(s) · %2 ready · %3 prepared": "%1 jogo(s) · %2 pronto(s) · %3 preparado(s)",
   "%1 game(s), %2 ready": "%1 jogo(s), %2 pronto(s)",

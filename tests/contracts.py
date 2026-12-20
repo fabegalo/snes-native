@@ -103,6 +103,32 @@ class Contracts(unittest.TestCase):
 
 
 class PreparationTests(unittest.TestCase):
+    def test_optional_achievement_sdk_changes_native_identity(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        import snes as pipeline
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            cache = build / 'CMakeCache.txt'
+            self.assertEqual(pipeline.achievement_inputs(build), {})
+            cache.write_text('NativeAchievements_DIR:PATH=NativeAchievements_DIR-NOTFOUND\n')
+            with patch.object(pipeline, 'os') as platform:
+                platform.name = 'nt'
+                self.assertEqual(pipeline.achievement_inputs(build), {})
+                sdk = build / 'local SDK'
+                (sdk / 'lib').mkdir(parents=True)
+                cache.write_text(f'NativeAchievements_DIR:UNINITIALIZED={sdk}\n', encoding='utf-8')
+                (sdk / 'native_achievements.hpp').write_bytes(b'header')
+                with self.assertRaises(FileNotFoundError):
+                    pipeline.achievement_inputs(build)
+                library = sdk / 'lib/NativeAchievements.lib'
+                library.write_bytes(b'first')
+                original = pipeline.achievement_inputs(build)
+                library.write_bytes(b'updated')
+                self.assertNotEqual(original, pipeline.achievement_inputs(build))
+                platform.name = 'posix'
+                self.assertEqual(pipeline.achievement_inputs(build), {})
+
     def test_competing_builder_cannot_reconfigure_the_same_tree(self):
         from snes import build_lock
 

@@ -1,3 +1,6 @@
+#if __has_include(<native_achievements.hpp>)
+#include <native_achievements.hpp>
+#endif
 #include "host.hpp"
 #include "aot.hpp"
 #include "native.hpp"
@@ -82,6 +85,18 @@ static void capture(const char* prefix, const std::vector<unsigned char>& b) {
 }
 
 struct Session : ares::Platform {
+#if __has_include(<native_achievements.hpp>)
+  native_ra::Session achievements;
+  void achievementFrame(){
+    using namespace SuperFamicom;
+    static_assert(sizeof(cpu.wram)==0x20000);
+    WritableMemory* save=&cartridge.ram;
+    if(cartridge.has.SA1)save=&sa1.bwram;
+    if(cartridge.has.SuperFX)save=&superfx.ram;
+    achievements.frame({reinterpret_cast<const std::uint8_t*>(cpu.wram),0x20000,
+                        reinterpret_cast<const std::uint8_t*>(save->data()),static_cast<std::uint32_t>(save->size())});
+  }
+#endif
   snn::Host host;
   Node::System node;
   VFS::Pak systemPak=std::make_shared<vfs::directory>();
@@ -231,7 +246,7 @@ struct Session : ares::Platform {
       host.bind(button,key);
     }
   }
-  void start(const fs::path& file,const fs::path& firmware){
+  void start(const fs::path& file,const fs::path& firmware,bool interactive){
     auto rom=readFile(file,8*1024*1024+512);
     if(rom.size()%32768==512)rom.erase(rom.begin(),rom.begin()+512);
     if(digest(rom)!=snn::rom_sha256())throw std::runtime_error("ROM hash differs from native module");
@@ -294,6 +309,12 @@ struct Session : ares::Platform {
     if(!pad)throw std::runtime_error("Controller port missing");
     pad->allocate("Gamepad");pad->connect();
     node->power(false);
+#if __has_include(<native_achievements.hpp>)
+    if(interactive && !sgb && !bsx && !sufami)
+      achievements.start(native_ra::Console::Snes,"cartridge.sfc",rom.data(),rom.size());
+#else
+    (void)interactive;
+#endif
   }
   std::vector<unsigned char> pakBytes(VFS::Pak pak,const char* name,unsigned size){
     auto file=pak->read(name);
@@ -378,12 +399,15 @@ static int run(int argc,char** argv){
     s.captureFrames=std::move(captures);
     s.host.measureTiming=timing;
     if(timing)s.intervals.reserve(limit);
-    s.start(fs::u8path(argv[1]),fs::u8path(argv[2]));
+    s.start(fs::u8path(argv[1]),fs::u8path(argv[2]),!headless && !limit && input.empty());
     auto start=std::chrono::steady_clock::now();
     s.flush();  // seeds the change tracker with the loaded memories; writes a fresh cartridge's initial RAM
     std::uint64_t flushed=s.host.frames;
     while(!snn::blocked && s.host.poll() && (!limit||s.host.frames<limit)){
       s.node->run();
+#if __has_include(<native_achievements.hpp>)
+      if(!snn::blocked)s.achievementFrame();
+#endif
       if(s.captureFrames.contains(s.host.frames) && !s.host.pixels.empty())s.writeFrame(s.prepared/("frame-"+std::to_string(s.host.frames)+".ppm"));
       if(s.host.frames-flushed>=120 && !snn::blocked){s.flush();flushed=s.host.frames;}  // about every two seconds
     }

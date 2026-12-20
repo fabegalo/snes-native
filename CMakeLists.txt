@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
 project(snes-native LANGUAGES C CXX)
+if(WIN32 AND NativeAchievements_DIR AND NOT TARGET Native::NativeAchievements)
+  find_package(NativeAchievements CONFIG REQUIRED NO_DEFAULT_PATH)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -83,6 +86,9 @@ if(SNN_PREPARED)
     "${CMAKE_CURRENT_BINARY_DIR}/guest/cpu-guest.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/guest/spc-guest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/guest/gb-guest.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/guest/dsp-guest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/guest/gsu-guest.cpp")
+  if(TARGET Native::NativeAchievements)
+    native_achievements_attach(snn-machine src/session.cpp)
+  endif()
   target_link_libraries(snn-machine PRIVATE snn-hardware)
   target_compile_definitions(snn-machine PRIVATE SNN_VERSION="${SNN_VERSION}")
   if(WIN32)

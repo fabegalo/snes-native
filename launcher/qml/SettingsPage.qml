@@ -42,6 +42,23 @@ Flickable {
 
         Card {
             Layout.fillWidth: true
+            visible: typeof AchievementAccount !== "undefined"
+            SettingRow {
+                anchors.fill: parent
+                title: "RetroAchievements"
+                description: qsTr("Casual achievements for supported cartridges. Sign out to disable.")
+                iconName: "globe"
+                AppButton {
+                    text: qsTr("Account")
+                    compact: true
+                    enabled: typeof AchievementAccount !== "undefined" && AchievementAccount.enabled
+                    onClicked: AchievementAccount.trigger()
+                }
+            }
+        }
+
+        Card {
+            Layout.fillWidth: true
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 18
