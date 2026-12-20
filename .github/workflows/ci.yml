@@ -191,7 +191,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: fabegalo/native-achievements
-          ref: 87c18d346c17f536ff9e6bc3bf70f8bc89333c6b
+          ref: 763629eaa593b8c5160abe68c8002cc2ad17c0ee
           path: .ci/adapter
           persist-credentials: false
 

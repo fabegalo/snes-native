@@ -54,7 +54,7 @@ python scripts/snes.py play "game.sfc" --ipl "ipl.rom"
 
 Use os caminhos dos seus arquivos. Consulte `python scripts/snes.py --help` para ver as opções de adaptadores e de execução sem janela.
 
-Para compilar com RetroAchievements no Windows, instale o [SDK opcional](https://github.com/fabegalo/native-achievements/tree/87c18d346c17f536ff9e6bc3bf70f8bc89333c6b), configure o CMake com `-DNativeAchievements_DIR=<pasta do SDK>` e entre na conta em Configurações. O modo casual funciona com cartuchos compatíveis. Ficam de fora Super Game Boy, BS-X e Sufami Turbo.
+Para compilar com RetroAchievements no Windows, instale o [SDK opcional](https://github.com/fabegalo/native-achievements/tree/763629eaa593b8c5160abe68c8002cc2ad17c0ee), configure o CMake com `-DNativeAchievements_DIR=<pasta do SDK>` e entre na conta em Configurações. O modo casual funciona com cartuchos compatíveis. Ficam de fora Super Game Boy, BS-X e Sufami Turbo.
 
 </details>
 

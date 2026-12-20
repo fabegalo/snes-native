@@ -54,7 +54,7 @@ python scripts/snes.py play "game.sfc" --ipl "ipl.rom"
 
 Use your own file paths. Run `python scripts/snes.py --help` for adapter and headless options.
 
-To build with RetroAchievements on Windows, install the [optional SDK](https://github.com/fabegalo/native-achievements/tree/87c18d346c17f536ff9e6bc3bf70f8bc89333c6b), configure CMake with `-DNativeAchievements_DIR=<SDK folder>` and sign in under Settings. Casual mode supports compatible cartridges. It excludes Super Game Boy, BS-X and Sufami Turbo.
+To build with RetroAchievements on Windows, install the [optional SDK](https://github.com/fabegalo/native-achievements/tree/763629eaa593b8c5160abe68c8002cc2ad17c0ee), configure CMake with `-DNativeAchievements_DIR=<SDK folder>` and sign in under Settings. Casual mode supports compatible cartridges. It excludes Super Game Boy, BS-X and Sufami Turbo.
 
 </details>
 
