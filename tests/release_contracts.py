@@ -147,6 +147,13 @@ def package_verifier():
         boards.write_bytes(b'board test\n')
         seal()
         verify(root)
+        # An internally consistent archive can still omit the SDK or its notices.
+        manifest = root / 'package-manifest.json'
+        candidate = json.loads(manifest.read_text())
+        candidate['platform'] = 'windows-x64'
+        manifest.write_text(json.dumps(candidate))
+        expect_error(lambda: verify(root), 'tools/achievements/LICENSE-native-achievements.txt')
+        seal()
         (root / 'scripts/__pycache__').mkdir()
         (root / 'scripts/__pycache__/snes.pyc').write_bytes(b'')
         verify(root)  # bytecode caches are not package content

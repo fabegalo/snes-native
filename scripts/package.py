@@ -25,7 +25,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import compute_version  # noqa: E402
-from verify_package import verify  # noqa: E402
+from verify_package import ACHIEVEMENT_FILES, verify  # noqa: E402
 
 # Timestamp of every ZIP entry: before any build, in every time zone (see archive()).
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)
@@ -124,6 +124,14 @@ def project_sources(output):
 # x64 exception-handling runtime that the ARM64 Python and CRT folders also carry for emulated
 # code; no ARM64 binary loads it and the package verifier rejects foreign binaries.
 X64_ONLY = {'vcruntime140_1.dll'}
+
+
+def bundle_achievements(output, values):
+    sdk = values.get('NativeAchievements_DIR')
+    if not sdk or not Path(sdk).is_absolute():
+        raise ValueError('configure the Windows launcher with the Release NativeAchievements SDK')
+    for file in ACHIEVEMENT_FILES:
+        copy(Path(sdk) / file, output / 'tools/achievements' / file)
 
 
 def windows_runtime(output, architecture, cache):
@@ -346,6 +354,8 @@ def main():
     (output / 'VERSION').write_text(version + '\n', encoding='utf-8', newline='\n')
     export_ares(output)
     qt_version = deploy_qt(build, output, values, target)
+    if host == 'windows':
+        bundle_achievements(output, values)
     tools = windows_runtime(output, target.split('-')[1], args.cache) if host == 'windows' else {}
     if args.sdl3 and host != 'windows':
         bundle_sdl3(args.sdl3.resolve(), output)

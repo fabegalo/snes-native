@@ -126,6 +126,28 @@ class PreparationTests(unittest.TestCase):
                 original = pipeline.achievement_inputs(build)
                 library.write_bytes(b'updated')
                 self.assertNotEqual(original, pipeline.achievement_inputs(build))
+                install = build / 'New install'
+                install.mkdir()
+                (install / 'package-manifest.json').write_text('{}')
+                with patch.object(pipeline, 'ROOT', install):
+                    # An incomplete install may never silently use the developer SDK.
+                    with self.assertRaises(FileNotFoundError):
+                        pipeline.achievement_inputs(build)
+                    bundled = install / 'tools/achievements'
+                    bundled.parent.mkdir()
+                    sdk.rename(bundled)
+                    cache.unlink()
+                    self.assertNotEqual(original, pipeline.achievement_inputs(build))
+                    self.assertEqual(pipeline.package_options(build),
+                                     ['-DNativeAchievements_DIR:PATH=' + bundled.as_posix()])
+                    cache.write_text('CMAKE_PROJECT_NAME:STATIC=another-project\n')
+                    with self.assertRaises(ValueError):
+                        pipeline.package_options(build)
+                    cache.write_text('CMAKE_PROJECT_NAME:STATIC=snes-native\n'
+                                     f'CMAKE_HOME_DIRECTORY:INTERNAL={build}\nNativeAchievements_DIR:PATH={sdk}\n',
+                                     encoding='utf-8')
+                    self.assertIn('--fresh', pipeline.package_options(build))
+                    self.assertNotEqual(original, pipeline.achievement_inputs(build))
                 platform.name = 'posix'
                 self.assertEqual(pipeline.achievement_inputs(build), {})
 

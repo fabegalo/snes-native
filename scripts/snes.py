@@ -52,19 +52,48 @@ def build_lock(build):
         yield
 
 
-def achievement_inputs(build):
-    # An opt-in SDK changes the linked host, even for the same original ROM.
+def packaged_sdk():
+    if os.name == 'nt' and (ROOT / 'package-manifest.json').is_file():
+        return ROOT / 'tools/achievements'
+    return None
+
+
+def package_options(build):
+    sdk = packaged_sdk()
+    if sdk is None:
+        return []
+    options = ['-DNativeAchievements_DIR:PATH=' + sdk.as_posix()]
     cache = build / 'CMakeCache.txt'
-    if os.name != 'nt' or not cache.is_file():
+    if cache.is_file():
+        # A replacement package can be extracted elsewhere while saves and the
+        # build folder survive. Never configure against the old installation.
+        lines = cache.read_text(encoding='utf-8').splitlines()
+        if 'CMAKE_PROJECT_NAME:STATIC=snes-native' not in lines:
+            raise ValueError('Select a separate build directory for this package')
+        for line in lines:
+            if line.startswith('CMAKE_HOME_DIRECTORY:') and Path(line.partition('=')[2]) != ROOT:
+                options.append('--fresh')
+    return options
+
+
+def achievement_inputs(build):
+    # The installed SDK wins over stale developer cache settings, including
+    # before the first CMake configure and after moving an installation.
+    sdk = packaged_sdk()
+    if sdk is None:
+        cache = build / 'CMakeCache.txt'
+        if os.name != 'nt' or not cache.is_file():
+            return {}
+        for line in cache.read_text(encoding='utf-8').splitlines():
+            if line.startswith('NativeAchievements_DIR:'):
+                folder = line.partition('=')[2]
+                if folder and not folder.endswith('-NOTFOUND'):
+                    sdk = Path(folder)
+                break
+    if sdk is None:
         return {}
-    for line in cache.read_text(encoding='utf-8').splitlines():
-        if line.startswith('NativeAchievements_DIR:'):
-            folder = line.partition('=')[2]
-            if not folder or folder.endswith('-NOTFOUND'):
-                return {}
-            return {name: sha((Path(folder) / name).read_bytes())
-                    for name in ('native_achievements.hpp', 'lib/NativeAchievements.lib')}
-    return {}
+    return {name: sha((sdk / name).read_bytes())
+            for name in ('native_achievements.hpp', 'lib/NativeAchievements.lib')}
 
 
 def fingerprint(compiler):
@@ -125,7 +154,7 @@ def prepare(info, rom, args):
         subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
                         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
                         '-DPython3_EXECUTABLE=' + sys.executable,
-                        '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out),
+                        '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out), *package_options(build),
                         *(['-DSNN_SDL3=ON', '-DSDL3_DIR=' + str(SDL3 / 'lib/cmake/SDL3')] if SDL3.is_dir() else [])], check=True)
         subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
         shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX

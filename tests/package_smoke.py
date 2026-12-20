@@ -18,7 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'tests'))
-from verify_package import verify  # noqa: E402
+from verify_package import check_achievements, verify  # noqa: E402
 from preparation_smoke import fixture  # noqa: E402
 import superfx_smoke  # noqa: E402
 
@@ -51,6 +51,8 @@ def main():
     content.mkdir()
     rom, ipl = fixture(content)
     run('prepare', str(rom), '--ipl', str(ipl))
+    if os.name == 'nt':
+        check_achievements(data / 'build/snn-machine.exe')
     sessions = []
     for _ in range(2):
         out = run('play', str(rom), '--ipl', str(ipl), '--headless', '--frames', '120', timeout=600)

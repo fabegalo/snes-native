@@ -16,6 +16,8 @@ Prepare a Super Nintendo or Super Famicom cartridge offline, then run its 65C816
 3. In **Firmware**, add the **64-byte SPC700 IPL** from your console. In **Library**, add your uncompressed `.sfc` or `.smc` cartridge. Games and firmware are not included.
 4. Choose **Prepare**, then **Play**. Set keys in **Settings → Controls**. Press **Esc** or close the window to finish and write the save.
 
+**RetroAchievements** is optional in new Windows packages. Sign in under **Settings → RetroAchievements → Account** for casual mode on supported cartridges. Preparation uses the bundled library.
+
 <details>
 <summary>Requirements, adapters and saves</summary>
 
@@ -52,7 +54,7 @@ python scripts/snes.py play "game.sfc" --ipl "ipl.rom"
 
 Use your own file paths. Run `python scripts/snes.py --help` for adapter and headless options.
 
-For RetroAchievements on Windows, install the [optional SDK](https://github.com/fabegalo/ps2-native/tree/6b54665d69bfaf8d7f33fbc2d7c097aa05721391/integrations/retroachievements), configure CMake with `-DNativeAchievements_DIR=<SDK folder>` and sign in under Settings. Casual mode supports compatible cartridges. It excludes Super Game Boy, BS-X and Sufami Turbo.
+To build with RetroAchievements on Windows, install the [optional SDK](https://github.com/fabegalo/native-achievements/tree/87c18d346c17f536ff9e6bc3bf70f8bc89333c6b), configure CMake with `-DNativeAchievements_DIR=<SDK folder>` and sign in under Settings. Casual mode supports compatible cartridges. It excludes Super Game Boy, BS-X and Sufami Turbo.
 
 </details>
 

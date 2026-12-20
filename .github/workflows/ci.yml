@@ -186,12 +186,43 @@ jobs:
           "PATH=$llvm;$env:PATH" >> $env:GITHUB_ENV
           & "$llvm\clang-cl.exe" --version
 
+      - name: Check out the NativeAchievements adapter
+        if: runner.os == 'Windows'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: fabegalo/native-achievements
+          ref: 87c18d346c17f536ff9e6bc3bf70f8bc89333c6b
+          path: .ci/adapter
+          persist-credentials: false
+
+      - name: Check out rcheevos v12.5.0
+        if: runner.os == 'Windows'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: RetroAchievements/rcheevos
+          ref: 1433173220a7eaede6a9ed7a18e94117be1821e0
+          path: .ci/rcheevos
+          persist-credentials: false
+
+      - name: Build and test the Windows achievements SDK
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/achievements"
+          cmake -S .ci/adapter -B .ci/sdk-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+            "-DRCHEEVOS_SOURCE_DIR=$GITHUB_WORKSPACE/.ci/rcheevos" "-DCMAKE_INSTALL_PREFIX=$sdk"
+          cmake --build .ci/sdk-build --parallel 3
+          ctest --test-dir .ci/sdk-build --output-on-failure --no-tests=error
+          cmake --install .ci/sdk-build
+
       - name: Configure (Release)
         shell: bash
         run: |
           extra=()
           if [ "$RUNNER_OS" = Windows ]; then
-            extra+=(-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl)
+            extra+=(-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl "-DNativeAchievements_DIR=$RUNNER_TEMP/achievements")
             [ -n "${QT_HOST:-}" ] && extra+=("-DQT_HOST_PATH=$QT_HOST")
           elif [ "$RUNNER_OS" = Linux ]; then
             extra+=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)

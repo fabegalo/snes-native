@@ -73,3 +73,10 @@ redistributed here. This is test-software provenance, not a new linked dependenc
 Original Nintendo software, the SPC700 IPL, user cartridge dumps, saves, captured
 RAM and native translations of those inputs remain local and are not licensed or
 distributed by snes-native. Supply only files you are authorized to use.
+
+## RetroAchievements (Windows)
+
+The launcher and prepared sessions use [NativeAchievements](https://github.com/fabegalo/native-achievements/tree/87c18d346c17f536ff9e6bc3bf70f8bc89333c6b)
+(BSD-3-Clause) and [rcheevos v12.5.0](https://github.com/RetroAchievements/rcheevos/tree/1433173220a7eaede6a9ed7a18e94117be1821e0)
+(MIT). Windows packages include both notices in
+`tools/achievements/LICENSE-native-achievements.txt` and `tools/achievements/LICENSE-rcheevos.txt`.
