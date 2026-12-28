@@ -152,7 +152,7 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
     // A release package carries pinned CMake and Ninja (and Python on Windows); they come first.
     // An LLVM installed in its default Windows location is a fallback compiler.
     QStringList path = result.environment.value(QStringLiteral("PATH")).split(QDir::listSeparator(), Qt::SkipEmptyParts);
-    for (const auto& relative : {QStringLiteral("tools"), QStringLiteral("tools/cmake/bin")}) {
+    for (const auto& relative : {QStringLiteral("tools"), QStringLiteral("tools/cmake/bin"), QStringLiteral("tools/python/bin")}) {
         const QString dir = QDir(root).filePath(relative);
         if (QFileInfo(dir).isDir()) path.prepend(QDir::toNativeSeparators(dir));
     }
@@ -168,7 +168,16 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
     // Python: an explicit choice, else the usual launchers. The version check also
     // rejects the Windows Store alias, which exists on PATH but is not Python.
     QList<QStringList> candidates;
+#ifdef Q_OS_WIN
     const QString bundled = QDir(root).filePath(QStringLiteral("tools/python/python.exe"));
+#else
+    const QString bundled = QDir(root).filePath(QStringLiteral("tools/python/bin/python3"));
+    if (QFileInfo::exists(bundled) && python_override.isEmpty()) {
+        result.environment.remove(QStringLiteral("PYTHONHOME"));
+        result.environment.remove(QStringLiteral("PYTHONPATH"));
+        result.environment.insert(QStringLiteral("PYTHONNOUSERSITE"), QStringLiteral("1"));
+    }
+#endif
     if (!python_override.isEmpty()) candidates.push_back({python_override});
     else if (QFileInfo::exists(bundled)) candidates.push_back({bundled});
     else {
@@ -202,6 +211,12 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
         report.name = name;
         report.path = find(name, result.environment);
         report.found = !report.path.isEmpty();
+#ifdef Q_OS_MACOS
+        // Running the macOS clang shim before setup opens a system dialog during discovery.
+        if (report.path == QStringLiteral("/usr/bin/clang++") &&
+            !run(QStringLiteral("/usr/bin/xcode-select"), {QStringLiteral("-p")}, result.environment).ok)
+            report.found = false;
+#endif
         if (report.found) report.version = first_line(run(report.path, {QStringLiteral("--version")}, result.environment).text);
         else if (result.problem.isEmpty())
             result.problem = QStringLiteral("C++ build tools are missing: see Settings > Preparation tools");
@@ -210,6 +225,9 @@ Toolchain detect_toolchain(const QString& python_override, const QString& dev_en
 #ifdef Q_OS_WIN
     result.autoSetup = result.pythonReady() && QFileInfo::exists(bundled) &&
                        QFileInfo::exists(QDir(root).filePath(QStringLiteral("scripts/prepare_windows.py")));
+#elif defined(Q_OS_MACOS)
+    result.autoSetup = result.pythonReady() && QFileInfo::exists(bundled) &&
+                       QFileInfo::exists(QDir(root).filePath(QStringLiteral("scripts/prepare-macos.sh")));
 #endif
     return result;
 }

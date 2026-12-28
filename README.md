@@ -22,8 +22,8 @@ Prepare a Super Nintendo or Super Famicom cartridge offline, then run its 65C816
 <summary>Requirements, adapters and saves</summary>
 
 - **Windows 10/11** — Python, CMake and Ninja are included. Approve setup of missing Microsoft components on first preparation.
-- **Linux** — glibc 2.39+, X11 or XWayland, Clang, CMake 3.24+, Ninja and Python 3.10+. For Qt's xcb plugin, install `libxcb-cursor0` if needed.
-- **macOS 12+** — Xcode Command Line Tools, CMake 3.24+, Ninja and Python 3.10+. The app is not notarized.
+- **Linux** — glibc 2.39+, X11 or XWayland. Python, CMake and Ninja are bundled. Confirm setup of missing system components through APT, DNF or pacman.
+- **macOS 12+** — Python, CMake and Ninja are bundled. Approve Apple’s developer tools prompt on first preparation if needed. The app is not notarized.
 - Interactive play needs audio output. Super Game Boy, BS-X, Sufami Turbo and uPD7725 boards may require extra media in the game panel.
 - **Save data** exports and imports battery saves of the same size, keeping a `.bak` on import. Packages keep `state/` in the user data folder, outside the installation. Override the folder with `SNN_DATA_DIR`. Check **About** for updates and extract new versions separately.
 

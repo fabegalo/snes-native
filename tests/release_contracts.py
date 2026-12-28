@@ -146,6 +146,11 @@ def package_verifier():
         boards.parent.mkdir(parents=True)
         boards.write_bytes(b'board test\n')
         seal()
+        expect_error(lambda: verify(root), 'tools/python/bin/python3')
+        for name in ('tools/python/bin/python3', 'tools/cmake/bin/cmake', 'tools/ninja', 'snes-native', 'snes-native-ui'):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(b'tool')
+        seal()
         verify(root)
         # An internally consistent archive can still omit the SDK or its notices.
         manifest = root / 'package-manifest.json'

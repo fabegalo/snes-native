@@ -33,10 +33,11 @@ def main():
     manifest = verify(package)
     work = Path(tempfile.mkdtemp(prefix='snn-package-', dir=args.work))
     data = work / 'data'
-    python = package / 'tools/python/python.exe'
-    python = [str(python)] if python.exists() else [sys.executable]
+    python = [str(package / 'tools/python' / ('python.exe' if os.name == 'nt' else 'bin/python3'))]
     env = dict(os.environ, SNN_DATA_DIR=str(data), PYTHONDONTWRITEBYTECODE='1', PYTHONUTF8='1')
-    env['PATH'] = os.pathsep.join([str(package / 'tools/cmake/bin'), str(package / 'tools'), env.get('PATH', '')])
+    env.pop('PYTHONHOME', None)
+    env.pop('PYTHONPATH', None)
+    env['PATH'] = os.pathsep.join([str(package / 'tools/python/bin'), str(package / 'tools/cmake/bin'), str(package / 'tools'), env.get('PATH', '')])
     cli = [*python, str(package / 'scripts/snes.py')]
 
     def run(*arguments, timeout=3600):

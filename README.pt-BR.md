@@ -22,8 +22,8 @@ Prepare um cartucho de Super Nintendo ou Super Famicom offline e execute o códi
 <summary>Requisitos, adaptadores e dados salvos</summary>
 
 - **Windows 10/11** — Python, CMake e Ninja já vêm no pacote. Na primeira preparação, confirme a configuração dos componentes Microsoft que faltarem.
-- **Linux** — glibc 2.39+, X11 ou XWayland, Clang, CMake 3.24+, Ninja e Python 3.10+. Se o plugin xcb do Qt precisar, instale `libxcb-cursor0`.
-- **macOS 12+** — Xcode Command Line Tools, CMake 3.24+, Ninja e Python 3.10+. O aplicativo não é notarizado.
+- **Linux** — glibc 2.39+, X11 ou XWayland. Python, CMake e Ninja já vêm no pacote. Confirme a instalação de componentes que faltarem pelo APT, DNF ou pacman.
+- **macOS 12+** — Python, CMake e Ninja já vêm no pacote. Na primeira preparação, confirme a instalação das ferramentas da Apple se solicitado. O aplicativo não é notarizado.
 - Para jogar, é preciso uma saída de áudio. Super Game Boy, BS-X, Sufami Turbo e placas uPD7725 podem precisar de mídias adicionais no painel do jogo.
 - **Dados salvos** exporta e importa arquivos de bateria do mesmo tamanho e mantém uma cópia `.bak` na importação. A versão empacotada guarda `state/` na pasta de dados do usuário, fora da instalação. Para mudar a pasta, use `SNN_DATA_DIR`. Consulte **Sobre** para verificar atualizações e extraia cada versão em uma pasta separada.
 

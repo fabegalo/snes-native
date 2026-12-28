@@ -1,9 +1,8 @@
 """Stage a release package from a Release build; never publishes anything.
 
 The package holds the Qt launcher, the CLI and its offline AOT/preparation sources,
-the pinned ares subset (exported from Git with its blob identities), and on Windows
-the pinned Python, CMake and Ninja plus the Microsoft C++ runtime; on Linux and macOS
-the Qt runtime and SDL 3 for the session window. Games, firmware,
+the pinned ares subset (exported from Git with its blob identities), and pinned Python, CMake and Ninja.
+Windows includes the Microsoft runtime. Linux and macOS include SDL 3. Games, firmware,
 saves, caches and generated translations are never included.
 """
 import argparse
@@ -76,7 +75,7 @@ def cached(entry, cache):
 
 def safe_member(name, prefix=''):
     relative = PurePosixPath(name)
-    if relative.is_absolute() or '..' in relative.parts:
+    if relative.is_absolute() or '..' in relative.parts or '\\' in name:
         raise ValueError('unsafe archive member: ' + name)
     return relative.relative_to(prefix) if prefix else relative
 
@@ -180,6 +179,60 @@ def windows_runtime(output, architecture, cache):
     return {name: pins[name]['version'] for name in ('python', 'cmake', 'ninja')}
 
 
+def posix_runtime(output, target, cache):
+    """Stage only the required runtimes, modules and notices from verified archives."""
+    pins = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools'][target]
+    tools, licenses = output / 'tools', output / 'licenses'
+    library = 'python' + pins['python']['version'].rsplit('.', 1)[0]
+    omit = {'test', 'idlelib', 'tkinter', 'turtledemo', 'turtle.py', 'ensurepip',
+            'site-packages', '__pycache__'}
+    for tool in ('python', 'cmake'):
+        with tarfile.open(cached(pins[tool], cache)) as archive:
+            for member in archive:
+                if not member.isfile():
+                    continue
+                parts = safe_member(member.name).parts[1:]
+                if not parts:
+                    continue
+                if tool == 'python':
+                    # The pinned standalone interpreters embed CPython. The runtime
+                    # import check below guards this assumption on each target.
+                    if parts == ('bin', library):
+                        parts = ('bin', 'python3')
+                    elif not (len(parts) > 2 and parts[:2] == ('lib', library) and not omit.intersection(parts)
+                              and not parts[2].startswith('config-') and '_tkinter' not in parts[-1]):
+                        continue
+                    dest = tools / tool / Path(*parts)
+                else:
+                    if parts[:2] == ('CMake.app', 'Contents'):
+                        parts = parts[2:]
+                    if parts == ('bin', 'cmake') or (parts[:2] == ('share', 'cmake-3.31') and parts[2:3] != ('Help',)):
+                        dest = tools / tool / Path(*parts)
+                    elif parts[:1] == ('doc',) and 'html' not in parts and parts[-1].lower().startswith(('copying', 'copyright', 'license')):
+                        dest = licenses / 'CMake' / Path(*parts[2:])
+                    else:
+                        continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as source, dest.open('xb') as stream:
+                    shutil.copyfileobj(source, stream)
+                dest.chmod(0o755 if member.mode & 0o111 else 0o644)
+    python = tools / 'python/bin/python3'
+    copy(tools / 'python/lib' / library / 'LICENSE.txt', licenses / 'Python/LICENSE.txt')
+    copy(cached(pins['python']['license_text'], cache), licenses / 'Python/incorporated-software.rst')
+    copy(cached({'url': 'https://raw.githubusercontent.com/ninja-build/ninja/v1.13.2/COPYING',
+                 'filename': 'ninja-1.13.2-COPYING',
+                 'sha256': 'eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea'}, cache),
+         licenses / 'Ninja/LICENSE.txt')
+    with zipfile.ZipFile(cached(pins['ninja'], cache)) as z:
+        ninja = tools / 'ninja'
+        ninja.write_bytes(z.read('ninja'))
+        ninja.chmod(0o755)
+    subprocess.run([python, '-I', '-B', '-c', 'import json, hashlib, ssl, tarfile, zipfile, lzma, ctypes'], check=True)
+    for binary in (tools / 'cmake/bin/cmake', ninja):
+        subprocess.run([binary, '--version'], check=True)
+    return {name: pins[name]['version'] for name in ('python', 'cmake', 'ninja')}
+
+
 def qt_licenses(output, cache):
     pins = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools']['qt_sources']
     lines = ['Qt 6.8.3 is used under the LGPL-3.0 (dynamically linked, replaceable).',
@@ -271,8 +324,10 @@ def deploy_qt_linux(binary, output, qt):
         for name, resolved in re.findall(r'^\s*(\S+) => (/\S+)', subprocess.check_output(['ldd', str(source)], text=True), re.M):
             if Path(resolved).resolve().is_relative_to(qt_lib) and not (output / 'lib' / name).exists():
                 copy(Path(resolved).resolve(), output / 'lib' / name)
-    copy(binary, output / 'snes-native')
-    subprocess.run(['patchelf', '--set-rpath', '$ORIGIN/lib', str(output / 'snes-native')], check=True)
+    copy(binary, output / 'snes-native-ui')
+    subprocess.run(['patchelf', '--set-rpath', '$ORIGIN/lib', str(output / 'snes-native-ui')], check=True)
+    copy(ROOT / 'scripts/launch-linux.sh', output / 'snes-native')
+    (output / 'snes-native').chmod(0o755)
     (output / 'qt.conf').write_text('[Paths]\nPrefix=.\nLibraries=lib\nPlugins=plugins\nQmlImports=qml\n', encoding='utf-8')
 
 
@@ -356,7 +411,7 @@ def main():
     qt_version = deploy_qt(build, output, values, target)
     if host == 'windows':
         bundle_achievements(output, values)
-    tools = windows_runtime(output, target.split('-')[1], args.cache) if host == 'windows' else {}
+    tools = windows_runtime(output, target.split('-')[1], args.cache) if host == 'windows' else posix_runtime(output, target, args.cache)
     if args.sdl3 and host != 'windows':
         bundle_sdl3(args.sdl3.resolve(), output)
     qt_licenses(output, args.cache)
