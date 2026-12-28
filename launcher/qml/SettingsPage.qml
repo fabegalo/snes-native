@@ -259,7 +259,8 @@ Flickable {
                 Text {
                     Layout.fillWidth: true
                     visible: page.tools.checked === true && page.tools.buildReady !== true
-                    text: Qt.platform.os === "windows"
+                    text: page.tools.autoSetup ? qsTr("The first preparation sets up missing tools after your approval.")
+                        : Qt.platform.os === "windows"
                         ? qsTr("To prepare games, install the free Microsoft C++ Build Tools with the \"Desktop development with C++\" workload and its \"C++ Clang tools for Windows\" component, then press Check again. CMake, Ninja and Python come with this package.")
                         : Qt.platform.os === "osx"
                         ? qsTr("To prepare games, install the Xcode Command Line Tools (xcode-select --install) and CMake, Ninja and Python 3.10+ (for example with Homebrew), then press Check again.")
@@ -269,7 +270,7 @@ Flickable {
                     wrapMode: Text.WordWrap
                 }
                 AppButton {
-                    visible: page.tools.checked === true && page.tools.buildReady !== true && Qt.platform.os === "windows"
+                    visible: page.tools.checked === true && page.tools.buildReady !== true && Qt.platform.os === "windows" && !page.tools.autoSetup
                     text: qsTr("Open the Build Tools download page")
                     iconName: "external"
                     compact: true

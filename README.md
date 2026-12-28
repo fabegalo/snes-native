@@ -21,7 +21,7 @@ Prepare a Super Nintendo or Super Famicom cartridge offline, then run its 65C816
 <details>
 <summary>Requirements, adapters and saves</summary>
 
-- **Windows 10/11** — [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) 2022 or later with *Desktop development with C++* and *C++ Clang tools for Windows*.
+- **Windows 10/11** — Python, CMake and Ninja are included. Approve setup of missing Microsoft components on first preparation.
 - **Linux** — glibc 2.39+, X11 or XWayland, Clang, CMake 3.24+, Ninja and Python 3.10+. For Qt's xcb plugin, install `libxcb-cursor0` if needed.
 - **macOS 12+** — Xcode Command Line Tools, CMake 3.24+, Ninja and Python 3.10+. The app is not notarized.
 - Interactive play needs audio output. Super Game Boy, BS-X, Sufami Turbo and uPD7725 boards may require extra media in the game panel.
