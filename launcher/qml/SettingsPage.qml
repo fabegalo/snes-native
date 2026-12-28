@@ -214,7 +214,7 @@ Flickable {
                 SectionTitle {
                     text: qsTr("Preparation tools")
                     iconName: "wrench"
-                    hint: qsTr("Detected, never installed")
+                    hint: qsTr("Tools used to prepare games")
                     Layout.fillWidth: true
                     AppButton {
                         text: qsTr("Check again")

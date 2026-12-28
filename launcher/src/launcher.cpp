@@ -725,10 +725,16 @@ bool Launcher::start_job(const QString& id, const QString& mode) {
         model_.upsert(copy);
         schedule_save();
     }
-    QStringList prefix = toolchain_.python.mid(1);
-    if (packaged_ && toolchain_.autoSetup)
-        prefix << QDir(root_).filePath(QStringLiteral("scripts/prepare_windows.py"));
-    process->start(toolchain_.python.first(), prefix + arguments);
+    QStringList command = toolchain_.python;
+    if (packaged_ && toolchain_.autoSetup) {
+#ifdef Q_OS_MACOS
+        command.prepend(QDir(root_).filePath(QStringLiteral("scripts/prepare-macos.sh")));
+        command.prepend(QStringLiteral("/bin/bash"));
+#else
+        command << QDir(root_).filePath(QStringLiteral("scripts/prepare_windows.py"));
+#endif
+    }
+    process->start(command.first(), command.mid(1) + arguments);
     emit jobChanged();
     changed();
     return true;

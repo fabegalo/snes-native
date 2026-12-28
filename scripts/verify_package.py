@@ -85,6 +85,12 @@ def verify(root):
             name = 'tools/achievements/' + file
             if name not in manifest['files'] or name in links or not (root / name).stat().st_size:
                 raise ValueError('required package file missing: ' + name)
+    else:
+        required = ['tools/python/bin/python3', 'tools/cmake/bin/cmake', 'tools/ninja']
+        required += ['snes-native', 'snes-native-ui'] if manifest['platform'].startswith('linux-') else ['scripts/prepare-macos.sh']
+        for name in required:
+            if not manifest['files'].get(name) or not (root / name).stat().st_size:
+                raise ValueError('missing preparation tool: ' + name)
     for name in sorted(expected):
         relative = PurePosixPath(name)
         path = root / name
