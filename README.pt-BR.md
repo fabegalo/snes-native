@@ -21,7 +21,7 @@ Prepare um cartucho de Super Nintendo ou Super Famicom offline e execute o códi
 <details>
 <summary>Requisitos, adaptadores e dados salvos</summary>
 
-- **Windows 10/11** — [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) 2022 ou mais recentes com *Desenvolvimento para desktop com C++* e *Ferramentas do Clang C++ para Windows*.
+- **Windows 10/11** — Python, CMake e Ninja já vêm no pacote. Na primeira preparação, confirme a configuração dos componentes Microsoft que faltarem.
 - **Linux** — glibc 2.39+, X11 ou XWayland, Clang, CMake 3.24+, Ninja e Python 3.10+. Se o plugin xcb do Qt precisar, instale `libxcb-cursor0`.
 - **macOS 12+** — Xcode Command Line Tools, CMake 3.24+, Ninja e Python 3.10+. O aplicativo não é notarizado.
 - Para jogar, é preciso uma saída de áudio. Super Game Boy, BS-X, Sufami Turbo e placas uPD7725 podem precisar de mídias adicionais no painel do jogo.

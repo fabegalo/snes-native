@@ -589,7 +589,7 @@ QVariantMap Launcher::actions(const QString& id) const {
                                           settings_.value(QStringLiteral("activeFirmware")).toObject().toVariantMap(), settings_, root_);
     if (!command.error.isEmpty()) return result(false, command.error);
     if (!toolchain_.checked || toolchain_checking_) return result(false, QStringLiteral("Checking tools…"));
-    if (!toolchain_.buildReady()) return result(false, toolchain_.problem);
+    if (!toolchain_.buildReady() && !toolchain_.autoSetup) return result(false, toolchain_.problem);
     if (process_) return result(false, QStringLiteral("Another job is running"));
     return result(true, {});
 }
@@ -725,7 +725,10 @@ bool Launcher::start_job(const QString& id, const QString& mode) {
         model_.upsert(copy);
         schedule_save();
     }
-    process->start(toolchain_.python.first(), toolchain_.python.mid(1) + arguments);
+    QStringList prefix = toolchain_.python.mid(1);
+    if (packaged_ && toolchain_.autoSetup)
+        prefix << QDir(root_).filePath(QStringLiteral("scripts/prepare_windows.py"));
+    process->start(toolchain_.python.first(), prefix + arguments);
     emit jobChanged();
     changed();
     return true;
