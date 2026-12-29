@@ -81,6 +81,9 @@ def verify(root):
         if name not in manifest['files'] or name in links:
             raise ValueError('required package file missing: ' + name)
     if manifest['platform'].startswith('windows-'):
+        for name in ('Qt6Network.dll', 'tls/qschannelbackend.dll'):
+            if name not in manifest['files'] or name in links or not (root / name).stat().st_size:
+                raise ValueError('missing cover download dependency: ' + name)
         for file in ACHIEVEMENT_FILES:
             name = 'tools/achievements/' + file
             if name not in manifest['files'] or name in links or not (root / name).stat().st_size:

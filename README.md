@@ -16,6 +16,8 @@ Prepare a Super Nintendo or Super Famicom cartridge offline, then run its 65C816
 3. In **Firmware**, add the **64-byte SPC700 IPL** from your console. In **Library**, add your uncompressed `.sfc` or `.smc` cartridge. Games and firmware are not included.
 4. Choose **Prepare**, then **Play**. Set keys in **Settings → Controls**. Press **Esc** or close the window to finish and write the save.
 
+The launcher looks up missing covers on Libretro and caches them for offline use. Local images take priority. Disable downloads in **Settings**.
+
 **RetroAchievements** is optional in new Windows packages. Sign in under **Settings → RetroAchievements → Account** for casual mode on supported cartridges. Preparation uses the bundled library.
 
 <details>

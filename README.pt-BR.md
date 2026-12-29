@@ -16,6 +16,8 @@ Prepare um cartucho de Super Nintendo ou Super Famicom offline e execute o códi
 3. Em **Firmware**, adicione o **IPL de 64 bytes do SPC700** do seu console. Em **Biblioteca**, adicione seu cartucho `.sfc` ou `.smc` descompactado. Jogos e firmware não acompanham o pacote.
 4. Clique em **Preparar** e depois em **Jogar**. Ajuste as teclas em **Configurações → Controles**. Pressione **Esc** ou feche a janela para encerrar a sessão e gravar os dados salvos.
 
+O launcher busca as capas que faltam no Libretro e as guarda para uso offline. Imagens locais têm prioridade. Você pode desativar os downloads em **Configurações**.
+
 **RetroAchievements** é opcional nos novos pacotes Windows. Entre em **Configurações → RetroAchievements → Conta** para usar o modo casual em cartuchos compatíveis. A preparação já inclui a biblioteca.
 
 <details>
