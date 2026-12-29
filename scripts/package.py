@@ -393,6 +393,10 @@ def main():
         parser.error('packages are built on their own operating system')
     build, output = args.build.resolve(), args.output.resolve()
     values = dict(re.findall(r'^([A-Za-z_0-9]+):[^=]*=(.*)$', (build / 'CMakeCache.txt').read_text(encoding='utf-8'), re.M))
+    if host == 'windows':
+        import bootstrap_llvm
+        if bootstrap_llvm.cache_options(build, 'snes-native'):
+            parser.error('Rebuild the launcher with the pinned LLVM before packaging')
     if values.get('CMAKE_BUILD_TYPE') != 'Release':
         parser.error('a Release build is required')
     if output.is_relative_to(ROOT) and not output.is_relative_to(ROOT / '.local'):

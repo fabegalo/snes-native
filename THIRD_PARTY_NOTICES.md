@@ -88,3 +88,7 @@ index derived from [No-Intro and libretro-database contributors](https://github.
 It pairs cartridge checksums with matching regional filenames in
 [Libretro Thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System).
 Cover images are optional downloads and remain the property of their respective owners.
+
+## Windows compiler
+
+Windows builds and first preparation use [LLVM 23.1.7](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.7) under Apache-2.0 with LLVM exceptions. The bootstrap verifies the official archive against the SHA-256 in [deps.lock.json](deps.lock.json) before extracting its tools and headers.

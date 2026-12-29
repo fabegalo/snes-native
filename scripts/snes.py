@@ -119,7 +119,13 @@ def prepare(info, rom, args):
     ipl = args.ipl.resolve(strict=True).read_bytes()
     if len(ipl) != 64:
         raise ValueError('SPC700 IPL must contain exactly 64 bytes')
-    compiler = args.compiler or ('clang-cl' if os.name == 'nt' else 'clang++')
+    if os.name == 'nt':
+        import bootstrap_llvm
+        compiler = bootstrap_llvm.compiler()
+        if args.compiler and args.compiler != 'clang-cl' and Path(args.compiler) != Path(compiler):
+            raise ValueError('Windows preparation uses the pinned LLVM compiler')
+    else:
+        compiler = args.compiler or 'clang++'
     media = media_for(info, args)
     media_identity = {role: {k: v for k, v in meta.items() if k != 'path'}
                       for role, (meta, _) in media.items()}
@@ -150,11 +156,14 @@ def prepare(info, rom, args):
         generate(info, rom, ipl, discovery, out, media)
         (out / 'boards.bml').write_text(board_text(info), encoding='utf-8', newline='\n')
         build = BUILD
-        ccompiler = 'clang-cl' if os.name == 'nt' and Path(compiler).stem == 'clang-cl' else 'clang'
+        ccompiler = compiler if os.name == 'nt' else 'clang'
+        options = package_options(build)
+        if os.name == 'nt' and '--fresh' not in options:
+            options += bootstrap_llvm.cache_options(build, 'snes-native')
         subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
                         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
                         '-DPython3_EXECUTABLE=' + sys.executable,
-                        '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out), *package_options(build),
+                        '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out), *options,
                         *(['-DSNN_SDL3=ON', '-DSDL3_DIR=' + str(SDL3 / 'lib/cmake/SDL3')] if SDL3.is_dir() else [])], check=True)
         subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
         shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX

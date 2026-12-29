@@ -6,6 +6,7 @@
 # image-format plugin, when present, decodes the project banner.
 cmake_minimum_required(VERSION 3.24)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  include(../scripts/windows_llvm.cmake)
   project(snes-native-launcher LANGUAGES CXX)
   find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
   execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/compute_version.py" --current

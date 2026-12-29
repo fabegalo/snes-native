@@ -307,7 +307,7 @@ Flickable {
                     Layout.fillWidth: true
                     visible: Qt.platform.os === "windows"
                     title: qsTr("Visual Studio developer environment")
-                    description: qsTr("When CMake, Ninja or clang-cl are not on PATH, use the newest Visual Studio C++ installation (VsDevCmd).")
+                    description: qsTr("Use Visual Studio for the C++ libraries and Windows SDK. Preparation downloads and verifies LLVM automatically.")
                     iconName: "terminal"
                     AppSwitch {
                         checked: Launcher.devEnvironment !== "inherit"

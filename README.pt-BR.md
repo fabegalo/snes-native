@@ -24,7 +24,7 @@ O launcher busca as capas que faltam no Libretro e as guarda para uso offline. I
 <details>
 <summary>Requisitos, adaptadores e dados salvos</summary>
 
-- **Windows 10/11** — Python, CMake e Ninja já vêm no pacote. Na primeira preparação, confirme a configuração dos componentes Microsoft que faltarem.
+- **Windows 10/11** — Python, CMake e Ninja já vêm no pacote. A primeira preparação baixa e verifica o LLVM 23.1.7 e pede confirmação para instalar componentes Microsoft que faltarem.
 - **Linux** — glibc 2.39+, X11 ou XWayland. Python, CMake e Ninja já vêm no pacote. Confirme a instalação de componentes que faltarem pelo APT, DNF ou pacman.
 - **macOS 12+** — Python, CMake e Ninja já vêm no pacote. Na primeira preparação, confirme a instalação das ferramentas da Apple se solicitado. O aplicativo não é notarizado.
 - Para jogar, é preciso uma saída de áudio. Super Game Boy, BS-X, Sufami Turbo e placas uPD7725 podem precisar de mídias adicionais no painel do jogo.
@@ -45,12 +45,12 @@ Se a sessão parar com **AOT_MISS** (código 3), clique em **Preparar** novament
 <details>
 <summary>Windows x64 · ferramentas e comandos</summary>
 
-Use Git, Python 3.10+, CMake 3.24+, Ninja e Clang com C++20. No Windows, use o terminal de desenvolvedor x64 com o Windows SDK e as bibliotecas do MSVC. O launcher requer Qt 6.4+.
+Use Git, Python 3.10+, CMake 3.24+, Ninja e um compilador C++20. No Windows, use o terminal de desenvolvedor x64 com o Windows SDK e as bibliotecas do MSVC. O CMake baixa e verifica o LLVM 23.1.7 automaticamente. O launcher requer Qt 6.4+.
 
 ```powershell
 git clone --recurse-submodules https://github.com/fabegalo/snes-native.git
 cd snes-native
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 3
 ctest --test-dir build --output-on-failure
 python scripts/snes.py prepare "game.sfc" --ipl "ipl.rom"

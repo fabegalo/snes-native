@@ -19,7 +19,8 @@ FORBIDDEN_SUFFIXES = {'.sfc', '.smc', '.swc', '.fig', '.bs', '.st', '.gb', '.gbc
                       '.ram', '.sav', '.ppm', '.wav', '.bml', '.zst'}
 FORBIDDEN_PARTS = {'.local', 'content', '.git', 'aot', 'discovery', 'state', 'catalog'}
 REQUIRED = ['VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.pt-BR.md', 'scripts/snes.py',
-            'scripts/update.py', 'launcher/probe.py', 'CMakeLists.txt', 'external/ares/LICENSE', 'external/ares-source.json',
+            'deps.lock.json', 'scripts/update.py', 'scripts/bootstrap_llvm.py', 'scripts/windows_llvm.cmake',
+            'scripts/prepare_windows.py', 'launcher/probe.py', 'CMakeLists.txt', 'external/ares/LICENSE', 'external/ares-source.json',
             'external/ares/ares/System/Super Famicom/boards.bml']
 
 

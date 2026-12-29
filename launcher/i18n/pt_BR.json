@@ -323,7 +323,7 @@
   "Welcome back": "Bem-vindo de volta",
   "Welcome to %1": "Bem-vindo ao %1",
   "What this launcher does": "O que este launcher faz",
-  "When CMake, Ninja or clang-cl are not on PATH, use the newest Visual Studio C++ installation (VsDevCmd).": "Quando CMake, Ninja ou clang-cl não estão no PATH, usa a instalação C++ mais recente do Visual Studio (VsDevCmd).",
+  "Use Visual Studio for the C++ libraries and Windows SDK. Preparation downloads and verifies LLVM automatically.": "Usa o Visual Studio para as bibliotecas C++ e o SDK do Windows. A preparação baixa e verifica o LLVM automaticamente.",
   "You have the newest %1 version (latest: %2).": "Você tem a versão %1 mais recente (última: %2).",
   "Your library is empty": "Sua biblioteca está vazia",
   "Your own dumps, referenced in place": "Seus próprios dumps, referenciados no lugar"

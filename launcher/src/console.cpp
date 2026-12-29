@@ -31,7 +31,7 @@ QStringList scan_suffixes() { return {QStringLiteral("sfc"), QStringLiteral("smc
 QStringList default_folders() { return {QStringLiteral("content/roms/snes"), QStringLiteral("content/firmware/spc700")}; }
 QStringList build_tools() {
 #ifdef Q_OS_WIN
-    return {QStringLiteral("cmake"), QStringLiteral("ninja"), QStringLiteral("clang-cl")};
+    return {QStringLiteral("cmake"), QStringLiteral("ninja")};
 #else
     return {QStringLiteral("cmake"), QStringLiteral("ninja"), QStringLiteral("clang++")};
 #endif

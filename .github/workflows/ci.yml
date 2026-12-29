@@ -175,9 +175,8 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           $arch = "${{ matrix.arch }}"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$arch -host_arch=$arch" | Out-Null
-          $llvm = @("$vs\VC\Tools\Llvm\$(if ($arch -eq 'arm64') { 'ARM64' } else { 'x64' })\bin", "$env:ProgramFiles\LLVM\bin") |
-            Where-Object { Test-Path (Join-Path $_ "clang-cl.exe") } | Select-Object -First 1
-          if (-not $llvm) { throw "clang-cl for $arch not found" }
+          $llvm = python scripts/bootstrap_llvm.py
+          if ($LASTEXITCODE -ne 0) { throw "LLVM verification failed" }
           # Persist the developer environment (INCLUDE, LIB, PATH...) for the following steps.
           foreach ($name in @("INCLUDE", "LIB", "LIBPATH", "WindowsSdkDir", "WindowsSDKVersion", "VCToolsInstallDir", "VSINSTALLDIR", "VCINSTALLDIR")) {
             $value = [Environment]::GetEnvironmentVariable($name)
@@ -185,6 +184,7 @@ jobs:
           }
           "PATH=$llvm;$env:PATH" >> $env:GITHUB_ENV
           & "$llvm\clang-cl.exe" --version
+          python -B tests/first_use.py
 
       - name: Check out the NativeAchievements adapter
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -225,7 +225,6 @@ jobs:
         run: |
           extra=("-DNativeAchievements_DIR=$RUNNER_TEMP/achievements")
           if [ "$RUNNER_OS" = Windows ]; then
-            extra+=(-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl)
             [ -n "${QT_HOST:-}" ] && extra+=("-DQT_HOST_PATH=$QT_HOST")
           elif [ "$RUNNER_OS" = Linux ]; then
             extra+=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)

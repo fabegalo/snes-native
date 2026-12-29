@@ -17,18 +17,13 @@ LOCATOR = (Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
            / "Microsoft Visual Studio/Installer/vswhere.exe")
 ARCH = "arm64" if platform.machine().lower() == "arm64" else "amd64"
 VC = "Microsoft.VisualStudio.Component.VC.Tools." + ("ARM64" if ARCH == "arm64" else "x86.x64")
-CLANG = "Microsoft.VisualStudio.Component.VC.Llvm.Clang"
 SDK = "Microsoft.VisualStudio.Component.Windows11SDK.26100"
 URL = "https://aka.ms/vs/stable/vs_buildtools.exe"
 
 
-def prepend(path):
-    os.environ["PATH"] = str(path) + os.pathsep + os.environ.get("PATH", "")
-
-
 def ready():
     return (os.environ.get("INCLUDE") and os.environ.get("LIB")
-            and all(shutil.which(tool) for tool in ("clang-cl", "rc", "cmake", "ninja")))
+            and all(shutil.which(tool) for tool in ("rc", "cmake", "ninja")))
 
 
 def configure():
@@ -56,9 +51,6 @@ def configure():
             name, separator, value = line.partition("=")
             if name and separator and name != "NATIVE_VS_SETUP":
                 os.environ[name] = value
-        llvm = Path(location) / "VC/Tools/Llvm" / ("ARM64" if ARCH == "arm64" else "x64") / "bin"
-        if (llvm / "clang-cl.exe").is_file():
-            prepend(llvm)
         if ready():
             return True
         os.environ.clear()
@@ -120,7 +112,7 @@ exit $process.ExitCode
 
 
 def install():
-    consent("Install the required Microsoft C++ Build Tools, Windows SDK and Clang? "
+    consent("Install the required Microsoft C++ Build Tools and Windows SDK? "
             "This can download several GB. Windows may request administrator approval.")
     print("Downloading and verifying Microsoft C++ Build Tools...", flush=True)
     with tempfile.TemporaryDirectory(prefix="native-build-") as work:
@@ -131,7 +123,7 @@ def install():
                        cwd=SYSTEM, check=True)
         verify_installer(installer)
         print("Installing the selected build components...", flush=True)
-        rc = run_installer(installer, [VC, SDK, CLANG])
+        rc = run_installer(installer, [VC, SDK])
         if rc == 3010:
             raise RuntimeError("Restart Windows before preparing the game.")
         if rc:

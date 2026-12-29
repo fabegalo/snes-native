@@ -52,6 +52,9 @@ def main():
     content.mkdir()
     rom, ipl = fixture(content)
     run('prepare', str(rom), '--ipl', str(ipl))
+    if os.name == 'nt':
+        import bootstrap_llvm
+        assert not bootstrap_llvm.cache_options(data / 'build', 'snes-native'), 'AOT used a different compiler'
     check_achievements(data / 'build' / ('snn-machine.exe' if os.name == 'nt' else 'snn-machine'))
     sessions = []
     for _ in range(2):
