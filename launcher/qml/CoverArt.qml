@@ -2,7 +2,7 @@ import QtQuick
 import NativeLauncher
 import NativeLauncher.Backend
 
-// Local artwork when the user has some, otherwise a generated cartridge: a grey
+// Local or cached artwork, with a generated cartridge fallback: a grey
 // shell with a coloured label derived from the title. Original artwork only.
 Item {
     id: art
@@ -164,7 +164,7 @@ Item {
         visible: art.hasImage
         source: art.cover
         asynchronous: true
-        fillMode: Image.PreserveAspectCrop
+        fillMode: Image.PreserveAspectFit
         sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
         smooth: true
         mipmap: true
