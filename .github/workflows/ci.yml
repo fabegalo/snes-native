@@ -66,7 +66,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang ninja-build libarchive-tools patchelf \
+          sudo apt-get install -y --no-install-recommends libsecret-1-dev libglib2.0-dev libcurl4-openssl-dev pkg-config clang ninja-build libarchive-tools patchelf \
             libgl-dev libegl1 libxkbcommon0 libfontconfig1 libfreetype6 libdbus-1-3 \
             libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl-dev \
@@ -187,16 +187,14 @@ jobs:
           & "$llvm\clang-cl.exe" --version
 
       - name: Check out the NativeAchievements adapter
-        if: runner.os == 'Windows'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: fabegalo/native-achievements
-          ref: 763629eaa593b8c5160abe68c8002cc2ad17c0ee
+          ref: 42862c413ccb1176c8495c46a29fd45ae7f65c5a
           path: .ci/adapter
           persist-credentials: false
 
       - name: Check out rcheevos v12.5.0
-        if: runner.os == 'Windows'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: RetroAchievements/rcheevos
@@ -204,14 +202,19 @@ jobs:
           path: .ci/rcheevos
           persist-credentials: false
 
-      - name: Build and test the Windows achievements SDK
-        if: runner.os == 'Windows'
+      - name: Build and test the achievements SDK
         shell: bash
         run: |
           set -euo pipefail
           sdk="$RUNNER_TEMP/achievements"
+          compiler=()
+          case "$RUNNER_OS" in
+            Windows) compiler=(-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl) ;;
+            Linux) compiler=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++) ;;
+            macOS) compiler=(-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0) ;;
+          esac
           cmake -S .ci/adapter -B .ci/sdk-build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+            -DCMAKE_BUILD_TYPE=Release "${compiler[@]}" \
             "-DRCHEEVOS_SOURCE_DIR=$GITHUB_WORKSPACE/.ci/rcheevos" "-DCMAKE_INSTALL_PREFIX=$sdk"
           cmake --build .ci/sdk-build --parallel 3
           ctest --test-dir .ci/sdk-build --output-on-failure --no-tests=error
@@ -220,9 +223,9 @@ jobs:
       - name: Configure (Release)
         shell: bash
         run: |
-          extra=()
+          extra=("-DNativeAchievements_DIR=$RUNNER_TEMP/achievements")
           if [ "$RUNNER_OS" = Windows ]; then
-            extra+=(-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl "-DNativeAchievements_DIR=$RUNNER_TEMP/achievements")
+            extra+=(-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl)
             [ -n "${QT_HOST:-}" ] && extra+=("-DQT_HOST_PATH=$QT_HOST")
           elif [ "$RUNNER_OS" = Linux ]; then
             extra+=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 project(snes-native LANGUAGES C CXX)
-if(WIN32 AND NativeAchievements_DIR AND NOT TARGET Native::NativeAchievements)
+if(NativeAchievements_DIR AND NOT TARGET Native::NativeAchievements)
   find_package(NativeAchievements CONFIG REQUIRED NO_DEFAULT_PATH)
 endif()
 set(CMAKE_CXX_STANDARD 20)

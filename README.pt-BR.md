@@ -18,7 +18,7 @@ Prepare um cartucho de Super Nintendo ou Super Famicom offline e execute o códi
 
 O launcher busca as capas que faltam no Libretro e as guarda para uso offline. Imagens locais têm prioridade. Você pode desativar os downloads em **Configurações**.
 
-**RetroAchievements** é opcional nos novos pacotes Windows. Entre em **Configurações → RetroAchievements → Conta** para usar o modo casual em cartuchos compatíveis. A preparação já inclui a biblioteca.
+**RetroAchievements** é opcional no launcher para Windows, Linux e macOS. Entre em **Configurações → RetroAchievements → Conta** para usar o modo casual em cartuchos compatíveis. A preparação já inclui a biblioteca.
 
 <details>
 <summary>Requisitos, adaptadores e dados salvos</summary>
@@ -56,7 +56,7 @@ python scripts/snes.py play "game.sfc" --ipl "ipl.rom"
 
 Use os caminhos dos seus arquivos. Consulte `python scripts/snes.py --help` para ver as opções de adaptadores e de execução sem janela.
 
-Para compilar com RetroAchievements no Windows, instale o [SDK opcional](https://github.com/fabegalo/native-achievements/tree/763629eaa593b8c5160abe68c8002cc2ad17c0ee), configure o CMake com `-DNativeAchievements_DIR=<pasta do SDK>` e entre na conta em Configurações. O modo casual funciona com cartuchos compatíveis. Ficam de fora Super Game Boy, BS-X e Sufami Turbo.
+Para compilar com RetroAchievements, instale o [SDK opcional](https://github.com/fabegalo/native-achievements/tree/42862c413ccb1176c8495c46a29fd45ae7f65c5a), configure o CMake com `-DNativeAchievements_DIR=<pasta do SDK>` e entre na conta em Configurações. O modo casual funciona com cartuchos compatíveis. Ficam de fora Super Game Boy, BS-X e Sufami Turbo.
 
 </details>
 

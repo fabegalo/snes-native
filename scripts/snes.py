@@ -53,7 +53,7 @@ def build_lock(build):
 
 
 def packaged_sdk():
-    if os.name == 'nt' and (ROOT / 'package-manifest.json').is_file():
+    if (ROOT / 'package-manifest.json').is_file():
         return ROOT / 'tools/achievements'
     return None
 
@@ -82,7 +82,7 @@ def achievement_inputs(build):
     sdk = packaged_sdk()
     if sdk is None:
         cache = build / 'CMakeCache.txt'
-        if os.name != 'nt' or not cache.is_file():
+        if not cache.is_file():
             return {}
         for line in cache.read_text(encoding='utf-8').splitlines():
             if line.startswith('NativeAchievements_DIR:'):
@@ -92,8 +92,8 @@ def achievement_inputs(build):
                 break
     if sdk is None:
         return {}
-    return {name: sha((sdk / name).read_bytes())
-            for name in ('native_achievements.hpp', 'lib/NativeAchievements.lib')}
+    archive = 'lib/NativeAchievements.lib' if os.name == 'nt' else 'lib/libNativeAchievements.a'
+    return {name: sha((sdk / name).read_bytes()) for name in ('native_achievements.hpp', archive)}
 
 
 def fingerprint(compiler):

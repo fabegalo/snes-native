@@ -18,7 +18,7 @@ Prepare a Super Nintendo or Super Famicom cartridge offline, then run its 65C816
 
 The launcher looks up missing covers on Libretro and caches them for offline use. Local images take priority. Disable downloads in **Settings**.
 
-**RetroAchievements** is optional in new Windows packages. Sign in under **Settings → RetroAchievements → Account** for casual mode on supported cartridges. Preparation uses the bundled library.
+**RetroAchievements** is optional in launcher builds for Windows, Linux and macOS. Sign in under **Settings → RetroAchievements → Account** for casual mode on supported cartridges. Preparation uses the bundled library.
 
 <details>
 <summary>Requirements, adapters and saves</summary>
@@ -56,7 +56,7 @@ python scripts/snes.py play "game.sfc" --ipl "ipl.rom"
 
 Use your own file paths. Run `python scripts/snes.py --help` for adapter and headless options.
 
-To build with RetroAchievements on Windows, install the [optional SDK](https://github.com/fabegalo/native-achievements/tree/763629eaa593b8c5160abe68c8002cc2ad17c0ee), configure CMake with `-DNativeAchievements_DIR=<SDK folder>` and sign in under Settings. Casual mode supports compatible cartridges. It excludes Super Game Boy, BS-X and Sufami Turbo.
+To build with RetroAchievements, install the [optional SDK](https://github.com/fabegalo/native-achievements/tree/42862c413ccb1176c8495c46a29fd45ae7f65c5a), configure CMake with `-DNativeAchievements_DIR=<SDK folder>` and sign in under Settings. Casual mode supports compatible cartridges. It excludes Super Game Boy, BS-X and Sufami Turbo.
 
 </details>
 

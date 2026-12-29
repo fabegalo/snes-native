@@ -24,17 +24,23 @@ REQUIRED = ['VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README
 
 
 # Whitelist the Release install. Never ship a developer cache or its build tree.
-ACHIEVEMENT_FILES = (
-    'LICENSE-native-achievements.txt', 'LICENSE-rcheevos.txt', 'native_achievements.hpp',
-    'native_achievements_qt.hpp', 'lib/NativeAchievements.lib', 'NativeAchievementsConfig.cmake',
-    'cmake/NativeAchievementsTargets.cmake', 'cmake/NativeAchievementsTargets-release.cmake',
-)
+def achievement_files(target):
+    archive = 'lib/NativeAchievements.lib' if target.startswith('windows-') else 'lib/libNativeAchievements.a'
+    return (
+        'LICENSE-native-achievements.txt', 'LICENSE-rcheevos.txt', 'native_achievements.hpp',
+        'native_achievements_qt.hpp', archive, 'NativeAchievementsConfig.cmake',
+        'cmake/NativeAchievementsTargets.cmake', 'cmake/NativeAchievementsTargets-release.cmake',
+    )
 
 
 def check_achievements(executable):
-    # Both consumers must actually link the Windows account and HTTP adapter.
+    # Check the launcher and the prepared session.
     binary = executable.read_bytes()
-    if b'CredReadW' not in binary or b'WinHttpOpen' not in binary:
+    if executable.suffix == '.exe':
+        linked = b'CredReadW' in binary and b'WinHttpOpen' in binary
+    else:
+        linked = b'RetroAchievements - sync failed' in binary
+    if not linked:
         raise ValueError('RetroAchievements adapter missing from ' + executable.name)
 
 
@@ -84,16 +90,16 @@ def verify(root):
         for name in ('Qt6Network.dll', 'tls/qschannelbackend.dll'):
             if name not in manifest['files'] or name in links or not (root / name).stat().st_size:
                 raise ValueError('missing cover download dependency: ' + name)
-        for file in ACHIEVEMENT_FILES:
-            name = 'tools/achievements/' + file
-            if name not in manifest['files'] or name in links or not (root / name).stat().st_size:
-                raise ValueError('required package file missing: ' + name)
     else:
         required = ['tools/python/bin/python3', 'tools/cmake/bin/cmake', 'tools/ninja']
         required += ['snes-native', 'snes-native-ui'] if manifest['platform'].startswith('linux-') else ['scripts/prepare-macos.sh']
         for name in required:
             if not manifest['files'].get(name) or not (root / name).stat().st_size:
                 raise ValueError('missing preparation tool: ' + name)
+    for file in achievement_files(manifest['platform']):
+        name = 'tools/achievements/' + file
+        if name not in manifest['files'] or name in links or not (root / name).stat().st_size:
+            raise ValueError('required package file missing: ' + name)
     for name in sorted(expected):
         relative = PurePosixPath(name)
         path = root / name
@@ -112,7 +118,12 @@ def verify(root):
                 raise ValueError('package file changed: ' + name)
         check_binary(path, name, manifest['platform'])
     if manifest['platform'].startswith('windows-'):
-        check_achievements(root / 'snes-native.exe')
+        launcher = 'snes-native.exe'
+    elif manifest['platform'].startswith('macos-'):
+        launcher = 'snes-native.app/Contents/MacOS/snes-native'
+    else:
+        launcher = 'snes-native-ui'
+    check_achievements(root / launcher)
     return manifest
 
 

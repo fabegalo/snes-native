@@ -52,8 +52,7 @@ def main():
     content.mkdir()
     rom, ipl = fixture(content)
     run('prepare', str(rom), '--ipl', str(ipl))
-    if os.name == 'nt':
-        check_achievements(data / 'build/snn-machine.exe')
+    check_achievements(data / 'build' / ('snn-machine.exe' if os.name == 'nt' else 'snn-machine'))
     sessions = []
     for _ in range(2):
         out = run('play', str(rom), '--ipl', str(ipl), '--headless', '--frames', '120', timeout=600)
