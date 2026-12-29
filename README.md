@@ -5,8 +5,9 @@
 Prepare a Super Nintendo or Super Famicom cartridge offline, then run its 65C816 and SPC700 code natively on your computer.
 
 <p align="center">
-  <img src="docs/gothicvania-native.png" width="570" alt="A swordsman facing a skeleton under a red moon in Gothicvania" /><br />
-  <sub>Gothicvania v1.0.0 · Native session on Windows x64 · Game by Tom D, art adapted from ansimuz (CC0).</sub>
+  <img src="docs/assets/donkey-kong-country-2.png" width="320" height="240" alt="Diddy Kong jumping across the deck of a pirate ship" />
+  <img src="docs/launcher-library.png" width="380" alt="Super Nintendo library with five cartridge covers" /><br />
+  <sub>Donkey Kong Country 2 · First level after 4,800 frames and the Windows launcher library.</sub>
 </p>
 
 ## Download and install
@@ -34,6 +35,8 @@ The launcher looks up missing covers on Libretro and caches them for offline use
 ## Proven compatibility
 
 Windows x64 sessions of *Super Mario World* and *Donkey Kong Country* showed working controls and audible sound. Full campaigns, hardware accuracy and interactive use on other platforms remain unverified. Super FX games can slow down under load. See the [test results](docs/evidence.md).
+
+[Gothicvania v1.0.0](docs/gothicvania-native.png) also ran on Windows x64. Game by Tom D, art adapted from ansimuz (CC0).
 
 If a session stops with **AOT_MISS** (exit 3), choose **Prepare** again to include the newly recorded code, then retry. The session never compiles code while playing.
 

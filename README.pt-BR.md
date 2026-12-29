@@ -5,8 +5,9 @@
 Prepare um cartucho de Super Nintendo ou Super Famicom offline e execute o código do 65C816 e do SPC700 nativamente no computador.
 
 <p align="center">
-  <img src="docs/gothicvania-native.png" width="570" alt="Espadachim enfrenta um esqueleto sob uma lua vermelha em Gothicvania" /><br />
-  <sub>Gothicvania v1.0.0 · Sessão nativa no Windows x64 · Jogo de Tom D, arte adaptada de ansimuz (CC0).</sub>
+  <img src="docs/assets/donkey-kong-country-2.png" width="320" height="240" alt="Diddy Kong salta no convés do navio pirata" />
+  <img src="docs/launcher-library.png" width="380" alt="Biblioteca do Super Nintendo com cinco capas de cartuchos" /><br />
+  <sub>Donkey Kong Country 2 · Primeira fase após 4.800 quadros e biblioteca do launcher no Windows.</sub>
 </p>
 
 ## Download e instalação
@@ -34,6 +35,8 @@ O launcher busca as capas que faltam no Libretro e as guarda para uso offline. I
 ## Compatibilidade comprovada
 
 Nas sessões de *Super Mario World* e *Donkey Kong Country* no Windows x64, os controles funcionaram e houve som. Campanhas completas, fidelidade ao hardware e uso interativo nas demais plataformas ainda precisam de validação. Jogos com Super FX podem perder velocidade sob carga. Consulte os [resultados dos testes](docs/evidence.md).
+
+[Gothicvania v1.0.0](docs/gothicvania-native.png) também rodou no Windows x64. Jogo de Tom D, arte adaptada de ansimuz (CC0).
 
 Se a sessão parar com **AOT_MISS** (código 3), clique em **Preparar** novamente para incluir o código recém-identificado e tente outra vez. A sessão não compila código durante o jogo.
 
