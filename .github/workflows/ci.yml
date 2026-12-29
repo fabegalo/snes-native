@@ -39,8 +39,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       QT_QUICK_BACKEND: software
     steps:
-      # actions/checkout v4.2.2 pinned by commit SHA.
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # actions/checkout v4.4.0 pinned by commit SHA.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           submodules: recursive
@@ -187,7 +187,7 @@ jobs:
           & "$llvm\clang-cl.exe" --version
 
       - name: Check out the NativeAchievements adapter
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: fabegalo/native-achievements
           ref: 42862c413ccb1176c8495c46a29fd45ae7f65c5a
@@ -195,7 +195,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out rcheevos v12.5.0
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: RetroAchievements/rcheevos
           ref: 1433173220a7eaede6a9ed7a18e94117be1821e0

@@ -219,10 +219,6 @@ def posix_runtime(output, target, cache):
     python = tools / 'python/bin/python3'
     copy(tools / 'python/lib' / library / 'LICENSE.txt', licenses / 'Python/LICENSE.txt')
     copy(cached(pins['python']['license_text'], cache), licenses / 'Python/incorporated-software.rst')
-    copy(cached({'url': 'https://raw.githubusercontent.com/ninja-build/ninja/v1.13.2/COPYING',
-                 'filename': 'ninja-1.13.2-COPYING',
-                 'sha256': 'eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea'}, cache),
-         licenses / 'Ninja/LICENSE.txt')
     with zipfile.ZipFile(cached(pins['ninja'], cache)) as z:
         ninja = tools / 'ninja'
         ninja.write_bytes(z.read('ninja'))
@@ -254,8 +250,6 @@ def qt_licenses(output, cache):
             '\n'.join(sorted(attributions)), encoding='utf-8', newline='\n')
         lines.append(f"{entry['url']}\n  sha256 {entry['sha256']}")
     (output / 'licenses/Qt/SOURCES.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
-    # Ninja ships without its license text; the Apache-2.0 text is identical in Qt's set.
-    copy(output / 'licenses/Qt/qtbase/Apache-2.0.txt', output / 'licenses/Ninja/LICENSE.txt')
 
 
 def deploy_qt(build, output, cache_values, target):
@@ -414,6 +408,9 @@ def main():
     if args.sdl3 and host != 'windows':
         bundle_sdl3(args.sdl3.resolve(), output)
     qt_licenses(output, args.cache)
+    if 'ninja' in tools:
+        notice = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools']['ninja_license']
+        copy(cached(notice, args.cache), output / 'licenses/Ninja/LICENSE.txt')
     files = {p.relative_to(output).as_posix(): sha(p) for p in sorted(output.rglob('*')) if p.is_file() and not p.is_symlink()}
     manifest = dict(format=1, name='snes-native', version=version, platform=target,
                     source_commit=git('rev-parse', 'HEAD').strip(),
