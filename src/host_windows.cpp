@@ -8,9 +8,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
-#include <xinput.h>
+#include "xinput_pad.hpp"
 namespace snn {
 struct Host::State {
+  XInputPad controller;
   HWND window{};
   HWAVEOUT audio{};
   std::array<WAVEHDR, 8> headers{};
@@ -142,10 +143,9 @@ bool Host::button(const std::string &name) {
   int key = bound == state->binding.end() ? 0 : bound->second;
   auto mapped = pad.find(name);
   WORD mask = mapped == pad.end() ? 0 : mapped->second;
-  XINPUT_STATE gamepad{};
   return (GetForegroundWindow() == state->window && key &&
           (state->keys[key] || state->frame < state->pulseUntil[key])) ||
-         (mask && XInputGetState(0, &gamepad) == ERROR_SUCCESS && (gamepad.Gamepad.wButtons & mask));
+         (mask && (state->controller.buttons(GetTickCount64()) & mask));
 }
 void Host::video(const std::uint32_t *data, unsigned pitch, unsigned w, unsigned h) {
   width = w;

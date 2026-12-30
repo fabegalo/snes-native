@@ -623,6 +623,20 @@ stereo frames of 479,144 and identical final pixels, PCM and SRAM. The emulated
 NTSC cadence from the samples is about 60.11 Hz. The historical region-code
 comparison above remains fixture-only. No physical input or output was measured.
 
+Windows x64, 2026-12-30, same 600-frame route, isolated Win32 desktop with
+waveOut, no controller. Against `ea7b3a7`, retrying a disconnected XInput slot
+once per second reduced the median time for a 12-button read from 332 to 0.8 µs
+(600 sets in the host adapter). Connected pads still sample every read.
+A newly attached pad may take up to one second to be detected. The reconnect
+test uses a simulated controller.
+
+With the original then the change, the route took 11.423 then 11.636 s
+(22 queue drains each). In reverse order it took 12.111 then 12.062 s
+(31 then 33 drains). The change was 1.9% and 0.4% slower in these pairs,
+within the larger run-to-run variation. No demonstrated game speedup or
+audio fix. All four runs matched the counters above, frames 300 and 600,
+captured PCM and SRAM. Profile the remaining cost separately from input.
+
 The isolated BS-X fixture stopped at `AOT_MISS cpu=cpu pc=0x700100`. Its
 65C816 stores construct a routine in MCC download RAM before JSL. Static analysis
 had only recognized the battery window. The offline candidates now cover the

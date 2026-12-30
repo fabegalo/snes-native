@@ -108,6 +108,10 @@ if(SNN_PREPARED)
   endif()
 endif()
 enable_testing()
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/xinput_pad.cpp")
+  add_executable(snn-xinput-test tests/xinput_pad.cpp)
+  add_test(NAME xinput-reconnect COMMAND snn-xinput-test)
+endif()
 # Desktop launcher (Qt 6): a front end over scripts/snes.py that links no hardware
 # or AOT code. AUTO builds it when Qt is found, so headless builds need no GUI stack.
 set(SNN_LAUNCHER AUTO CACHE STRING "Desktop launcher: AUTO (when Qt 6.4+ is found), ON (require Qt) or OFF")
