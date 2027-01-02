@@ -103,6 +103,34 @@ class Contracts(unittest.TestCase):
 
 
 class PreparationTests(unittest.TestCase):
+    def test_partial_or_corrupt_preparation_is_a_cache_miss(self):
+        import snes
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stamp, exe, board = (root / name for name in ('manifest.json', 'machine', 'boards.bml'))
+            identity = {'variants': [('ram.bin', 'hash')]}
+            def matches():
+                return snes.cache_matches(stamp, exe, identity)
+
+            self.assertFalse(matches())
+            for invalid in (b'{', b'\xff', b'[]', b'null'):
+                stamp.write_bytes(invalid)
+                self.assertFalse(matches())
+            snes.write_json(stamp, dict(identity=identity, executable_sha256=sha(b'bin'),
+                                        boards_sha256=sha(b'board')))
+            exe.write_bytes(b'bin')
+            self.assertFalse(matches())
+            board.write_bytes(b'board')
+            self.assertTrue(matches())
+            self.assertFalse(snes.cache_matches(stamp, exe, {'variants': []}))
+            board.write_bytes(b'bad')
+            self.assertFalse(matches())
+            board.write_bytes(b'board')
+            exe.write_bytes(b'bad')
+            self.assertFalse(matches())
+            exe.unlink()
+            self.assertFalse(matches())
+
     def test_optional_achievement_sdk_changes_native_identity(self):
         from unittest.mock import patch
         from pathlib import Path

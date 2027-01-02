@@ -112,6 +112,18 @@ def fingerprint(compiler, cmake):
                 host=platform.system(), architecture=platform.machine())
 
 
+def cache_matches(stamp, exe, identity):
+    """Treat missing artifacts and damaged JSON as a miss. Surface other I/O errors."""
+    try:
+        cached = json.loads(stamp.read_text(encoding='utf-8'))
+        return (isinstance(cached, dict)
+                and cached.get('identity') == json.loads(json.dumps(identity))
+                and cached.get('boards_sha256') == sha((stamp.parent / 'boards.bml').read_bytes())
+                and cached.get('executable_sha256') == sha(exe.read_bytes()))
+    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        return False
+
+
 def prepare(info, rom, args):
     if not info['executable_profile']:
         raise ValueError('unsupported execution profile: ' + info['coprocessor'] + ' / ' + info['region'])
@@ -149,12 +161,8 @@ def prepare(info, rom, args):
     exe = out / ('snn-machine.exe' if os.name == 'nt' else 'snn-machine')
     stamp = out / 'manifest.json'
     with build_lock(BUILD):
-        if exe.exists() and stamp.exists():
-            cached = json.loads(stamp.read_text(encoding='utf-8'))
-            if (cached.get('executable_sha256') == sha(exe.read_bytes())
-                    and cached.get('boards_sha256') == sha((out / 'boards.bml').read_bytes())
-                    and cached.get('identity') == json.loads(json.dumps(identity))):
-                return out, exe, discovery, media
+        if cache_matches(stamp, exe, identity):
+            return out, exe, discovery, media
         generate(info, rom, ipl, discovery, out, media)
         (out / 'boards.bml').write_text(board_text(info), encoding='utf-8', newline='\n')
         build = BUILD
