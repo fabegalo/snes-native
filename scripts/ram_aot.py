@@ -60,6 +60,18 @@ def ram_offset(info, bank, address):
     return None
 
 
+def write_targets(info, bank, address):
+    """An offline WDC65816 path may be executed by either processor on an SA-1 board."""
+    place = ram_offset(info, bank, address)
+    if place is None:
+        return ()
+    # The same system-bank store lands in WRAM on the S-CPU and I-RAM on
+    # the SA-1. The hardware resolves the actual chip and byte at fetch.
+    if address < 0x800 and not (bank & 0x40) and info.get('profile') == 'sa1':
+        return place, (SA1_IRAM, address)
+    return (place,)
+
+
 def code_bank(info, role, offset):
     """A CPU bank that maps this source offset; absolute ROM data reads assume DBR = PBR."""
     if info.get('profile', 'cartridge') in STANDARD and info.get('mapping') == 'HiROM':
@@ -265,8 +277,8 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                             last0 = ports[0]
                     for n in range(width):
                         if (mask >> (8*n)) & 255 == 255:
-                            place = ram_offset(info, bank + ((target+n) >> 16) if linear else bank, (target+n) & 65535)
-                            if place is not None:
+                            dest = bank + ((target+n) >> 16) if linear else bank
+                            for place in write_targets(info, dest, (target+n) & 65535):
                                 writes.add((*place, (value >> (8*n)) & 255))
                                 if len(writes) > WRITE_BUDGET:
                                     raise ValueError('static writable-code variant budget exceeded')
@@ -511,11 +523,11 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                         for n in range(count+1):
                             sx = (x & 0xff00) | ((x+n*step) & 255) if x8 else (x+n*step) & 65535
                             dy = (y & 0xff00) | ((y+n*step) & 255) if x8 else (y+n*step) & 65535
-                            place = ram_offset(info, destination, dy)
+                            places = write_targets(info, destination, dy)
                             byte = rom_byte(info, sources, source, sx)
-                            if place is None or byte is None:
+                            if not places or byte is None:
                                 candidate = []; break
-                            candidate.append((*place, byte))
+                            candidate.extend((*place, byte) for place in places)
                         if candidate:
                             writes.update(candidate)
                             if len(writes) > WRITE_BUDGET:

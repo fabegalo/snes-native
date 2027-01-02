@@ -1,5 +1,6 @@
 """Static writable-code preparation, including guarded variants never executed before."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,24 @@ from ram_aot import constant_writes, upload_blocks, discover, game_boy_writes, r
 
 
 class WritableCodeContracts(unittest.TestCase):
+    def test_capture_routing_for_writable_code(self):
+        from codegen import captures_from
+        from content import sha
+        from ram_aot import GSU_CACHE, SA1_IRAM
+
+        # Both the S-CPU and SA-1 execute through the WDC65816 operation table.
+        groups = ((2, 3, 4, 5, 8, 9, SA1_IRAM), (13, 14, 15), (GSU_CACHE,))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for group in groups:
+                for kind in group:
+                    data = bytes([kind])
+                    (root / f'memory-{kind}-00000000-{sha(data)}.bin').write_bytes(data)
+            cpu, spc, gb, gsu, _ = captures_from(root)
+            self.assertEqual(spc, [])
+            for images, expected in zip((cpu, gb, gsu), groups):
+                self.assertCountEqual(images, [(kind, 0, bytes([kind])) for kind in expected])
+
     def test_mcc_power_on_download_ram_candidates(self):
         info = {'profile': 'bsx'}
         writes, _ = constant_writes(info, {'rom': bytes.fromhex('e220a96b8f000170')})
@@ -134,6 +153,27 @@ class WritableCodeContracts(unittest.TestCase):
         for cbr in range(0, 512, 16):
             self.assertIn((cbr, bytes.fromhex('a077')), cache)
         self.assertEqual(len(cache), 32)
+
+    def test_sa1_low_window_is_a_candidate_for_both_processors(self):
+        info = {'profile': 'sa1', 'mapping': 'LoROM', 'sram_bytes': 8192}
+        # A 16-bit long store crosses the end of the SA-1 low I-RAM window.
+        code = bytes.fromhex('c220a912348fff0780')
+        writes, _ = constant_writes(info, {'rom': code})
+        self.assertTrue({(2, 0x7ff, 0x12), (2, 0x800, 0x34), (18, 0x7ff, 0x12)} <= writes)
+        self.assertNotIn((18, 0x800, 0x34), writes)
+        for profile, bank in [('sa1', 0x7e), ('cartridge', 0x80)]:
+            writes, _ = constant_writes(dict(info, profile=profile), {'rom': code[:-1] + bytes([bank])})
+            self.assertIn((2, 0x7ff, 0x12), writes)
+            self.assertFalse(any(kind == 18 for kind, _, _ in writes))
+
+        # MVN from ROM to low memory must retain both physical destinations.
+        rom = bytearray(0x102)
+        code = bytes.fromhex('c230a20081a02001a90100540000')
+        rom[:len(code)] = code
+        rom[0x100:] = bytes.fromhex('ea6b')
+        writes, _ = constant_writes(info, {'rom': bytes(rom)})
+        for kind in (2, 18):
+            self.assertTrue({(kind, 0x120, 0xea), (kind, 0x121, 0x6b)} <= writes)
 
     def test_sa1_iram_and_bw_ram_follow_the_power_on_mmc(self):
         info = {'profile': 'sa1', 'mapping': 'LoROM', 'sram_bytes': 8192, 'bytes': 0x400000}

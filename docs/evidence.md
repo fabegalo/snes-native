@@ -729,6 +729,20 @@ unknown operation. Preparation always occurs in a separate offline step.
 | The Mask | WRAM | Cold execution reached 1,173, the next preparation reached the level |
 | Doom | Two APURAM images | The first passed the relocated loader, the second reached the level with 131,379,045 GSU operations |
 
+For a longer Super Mario RPG check, extend that schedule with five-frame
+A presses every 38 frames from 3,250 and B every 97 from 3,280. Hold Down on
+[5000,5400), Left on [5100,6400) and Right on [6700,8300). With the same
+APURAM image and deterministic entropy, the earlier build stopped after
+2,613 frames at SA-1 PC `$0460`. Repreparing with the captured 2 KiB I-RAM
+page repeated the stop because that page went to the Game Boy table.
+
+Routing it to the WDC65816 table reached 8,000 frames. Preparing the low
+SA-1 window statically then reached the same point without that I-RAM page.
+Both runs retired 363,810,922 SA-1 operations. Frames 4,500, 6,000 and 8,000,
+the captured audio and the final SRAM matched byte for byte. Mario moved
+left and right in the opening castle. Both runs still used the prior APURAM
+image. This verifies the recovery path and movement, not a cold start.
+
 The initial ROM-only analysis over 20 supplied SNES cartridges retained all
 22,549,486 CPU and SPC address/byte candidates from 201b91f and added 87,129.
 This checks static coverage only. Cold boot, gameplay, persistence and sustained

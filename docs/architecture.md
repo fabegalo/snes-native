@@ -84,9 +84,11 @@ Its native address query follows `SA1::read` and the MMC bank registers (ROM, 2 
 IRAM, linear BW-RAM); the bitmap BW-RAM view is not executable and stops. The S-CPU's
 MMC, BW-RAM and IRAM maps get the same queries; `step_sa1` shares the CPU's prepared
 tables. The static analysis reads ROM through the power-on MMC banks (CB..FB = 0..3) and
-places S-CPU writes to `$3000-37FF` in I-RAM and to `$40-4F`/`$6000-7FFF` in BW-RAM; SA-1
-code writing its own `$0000-07FF` I-RAM view is treated as WRAM there, so such code still
-needs a capture. It has its own retirement counter in the same machine.
+places S-CPU writes to `$3000-37FF` in I-RAM and to `$40-4F`/`$6000-7FFF` in BW-RAM.
+For stores and block moves to `$0000-07FF` in banks `$00-3F` and `$80-BF`, it prepares
+both S-CPU WRAM and SA-1 I-RAM candidates. Each fetch still checks the actual chip,
+physical offset and byte. A captured I-RAM page also belongs to the shared WDC65816
+table. Unknown code still stops the session. The SA-1 has its own retirement counter.
 
 Unsupported enhancement-chip profiles are refused before
 execution; their upstream source being linked for the shared device definitions

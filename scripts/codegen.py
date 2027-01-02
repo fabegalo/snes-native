@@ -3,7 +3,8 @@ import json
 import re
 from content import sha
 from family import board_text
-from ram_aot import captured_bootstraps, discover, game_boy_writes, spc_loader_writes, spc_local_patches
+from ram_aot import (GSU_CACHE, SA1_IRAM, captured_bootstraps, discover, game_boy_writes,
+                     spc_loader_writes, spc_local_patches)
 
 
 def captures_from(directory):
@@ -22,9 +23,11 @@ def captures_from(directory):
             if not m or m[3] != sha(data):
                 raise ValueError('capture hash mismatch: ' + p.name)
             kind, base = int(m[1]), int(m[2], 16)
-            if kind not in (2, 3, 4, 5, 8, 9, 13, 14, 15, 16, 18) or base % 65536 or base >= 8 * 1024 * 1024 or not 0 < len(data) <= 65536:
+            if kind not in (2, 3, 4, 5, 8, 9, 13, 14, 15, GSU_CACHE, SA1_IRAM) or base % 65536 or base >= 8 * 1024 * 1024 or not 0 < len(data) <= 65536:
                 raise ValueError('invalid native discovery image: ' + p.name)
-            (gsu if kind == 16 else gb if kind >= 13 else cpu).append((kind, base, data))
+            # SA-1 IRAM uses the same WDC65816 table as the S-CPU.
+            target = gsu if kind == GSU_CACHE else gb if kind in (13, 14, 15) else cpu
+            target.append((kind, base, data))
     return cpu, spc, gb, gsu, files
 
 
