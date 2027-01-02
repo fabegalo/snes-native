@@ -114,7 +114,7 @@ if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/xinput_pad.cpp")
 endif()
 # Desktop launcher (Qt 6): a front end over scripts/snes.py that links no hardware
 # or AOT code. AUTO builds it when Qt is found, so headless builds need no GUI stack.
-set(SNN_LAUNCHER AUTO CACHE STRING "Desktop launcher: AUTO (when Qt 6.4+ is found), ON (require Qt) or OFF")
+set(SNN_LAUNCHER AUTO CACHE STRING "Desktop launcher: AUTO (when the pinned Qt kit is found), ON (require Qt) or OFF")
 set_property(CACHE SNN_LAUNCHER PROPERTY STRINGS AUTO ON OFF)
 # Release packages carry no launcher sources: preparation builds only the machine.
 if(NOT SNN_LAUNCHER STREQUAL "OFF" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/CMakeLists.txt")

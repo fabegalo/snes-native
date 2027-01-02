@@ -26,7 +26,7 @@ The launcher looks up missing covers on Libretro and caches them for offline use
 
 - **Windows 10/11** — Python, CMake and Ninja are included. The first preparation downloads and verifies LLVM 23.1.7 on Windows. Approve setup of missing Microsoft components on first preparation.
 - **Linux** — glibc 2.39+, X11 or XWayland. Python, CMake and Ninja are bundled. Confirm setup of missing system components through APT, DNF or pacman.
-- **macOS 12+** — Python, CMake and Ninja are bundled. Approve Apple’s developer tools prompt on first preparation if needed. The app is not notarized.
+- **macOS 14.4+** — Python, CMake and Ninja are bundled. Approve Apple’s developer tools prompt on first preparation if needed. The app is not notarized.
 - Interactive play needs audio output. Super Game Boy, BS-X, Sufami Turbo and uPD7725 boards may require extra media in the game panel.
 - **Save data** exports and imports battery saves of the same size, keeping a `.bak` on import. Packages keep `state/` in the user data folder, outside the installation. Override the folder with `SNN_DATA_DIR`. Check **About** for updates and extract new versions separately.
 
@@ -45,7 +45,7 @@ If a session stops with **AOT_MISS** (exit 3), choose **Prepare** again to inclu
 <details>
 <summary>Windows x64 · toolchain and commands</summary>
 
-Use Git, Python 3.10+, Ninja and a C++20 compiler. On Windows, use an x64 developer shell with the Windows SDK and MSVC libraries. The bootstrap script verifies CMake 4.5.2 and CMake provisions LLVM 23.1.7 automatically. The launcher needs Qt 6.4+.
+Use Git, Python 3.10+, Ninja and a C++20 compiler. On Windows, use an x64 developer shell with the Windows SDK and MSVC libraries. The bootstrap script verifies CMake 4.5.2 and CMake provisions LLVM 23.1.7 automatically. The launcher needs Qt 6.12.1.
 
 ```powershell
 git clone --recurse-submodules https://github.com/fabegalo/snes-native.git
@@ -53,7 +53,9 @@ cd snes-native
 $cmakeBin = python scripts/bootstrap_cmake.py
 if ($LASTEXITCODE) { throw "CMake" }
 $env:PATH = "$cmakeBin;$env:PATH"
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+python scripts/bootstrap_qt.py windows-x64 --root .local/qt --cache .local/release-cache
+if ($LASTEXITCODE) { throw "Qt" }
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSNN_LAUNCHER=ON "-DCMAKE_PREFIX_PATH=$PWD/.local/qt/windows-x64"
 cmake --build build --parallel 3
 ctest --test-dir build --output-on-failure
 python scripts/snes.py prepare "game.sfc" --ipl "ipl.rom"

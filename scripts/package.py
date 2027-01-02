@@ -209,11 +209,13 @@ def posix_runtime(output, target, cache):
     return {name: pins[name]['version'] for name in ('python', 'cmake', 'ninja')}
 
 
-def qt_licenses(output, cache):
+def qt_licenses(output, cache, version):
     pins = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools']['qt_sources']
-    lines = ['Qt 6.8.3 is used under the LGPL-3.0 (dynamically linked, replaceable).',
+    lines = [f'Qt {version} is used under the LGPL-3.0 (dynamically linked, replaceable).',
              'Complete corresponding sources (SHA-256 verified when this package was built):', '']
     for module, entry in pins.items():
+        if not entry['url'].endswith(f'/{module}-everywhere-src-{version}.tar.xz'):
+            raise ValueError('Qt source version differs from the kit: ' + module)
         attributions = []
         with tarfile.open(cached(entry, cache)) as archive:
             for member in archive:
@@ -233,7 +235,12 @@ def qt_licenses(output, cache):
 
 
 def deploy_qt(build, output, cache_values, target):
-    qt = Path(cache_values['Qt6_DIR']).parents[2]
+    version = json.loads((ROOT / 'scripts/qt.lock.json').read_bytes())['version']
+    qt_dir = Path(cache_values['Qt6_DIR'])
+    if not any(f'set(PACKAGE_VERSION "{version}")' in p.read_text(encoding='utf-8')
+               for p in qt_dir.glob('Qt6ConfigVersion*.cmake')):
+        raise ValueError('Qt kit differs from the lock: ' + str(qt_dir))
+    qt = qt_dir.parents[2]
     if target.startswith('windows-'):
         copy(build / 'launcher/snes-native.exe', output / 'snes-native.exe')
         host = Path(cache_values.get('QT_HOST_PATH') or qt)
@@ -267,9 +274,7 @@ def deploy_qt(build, output, cache_values, target):
             subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(app)], check=True)
     else:
         deploy_qt_linux(build / 'launcher/snes-native', output, qt)
-    found = re.findall(r'set\(PACKAGE_VERSION "([^"]+)"\)', ''.join(
-        p.read_text(encoding='utf-8') for p in Path(cache_values['Qt6_DIR']).glob('Qt6ConfigVersion*.cmake')))
-    return found[0] if found else ''
+    return version
 
 
 def deploy_qt_linux(binary, output, qt):
@@ -397,7 +402,7 @@ def main():
     bootstrap_cmake.check(output / 'tools/cmake/bin' / binary, version_pin)
     if args.sdl3 and host != 'windows':
         bundle_sdl3(args.sdl3.resolve(), output)
-    qt_licenses(output, args.cache)
+    qt_licenses(output, args.cache, qt_version)
     if 'ninja' in tools:
         notice = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools']['ninja_license']
         copy(cached(notice, args.cache), output / 'licenses/Ninja/LICENSE.txt')
