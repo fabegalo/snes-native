@@ -9,6 +9,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from bootstrap_cmake import ensure_cmake
 from content import inspect, boards, sha
 from codegen import generate
 from family import board_text, media_for
@@ -96,7 +97,7 @@ def achievement_inputs(build):
     return {name: sha((sdk / name).read_bytes()) for name in ('native_achievements.hpp', archive)}
 
 
-def fingerprint(compiler):
+def fingerprint(compiler, cmake):
     h = hashlib.sha256()
     # VERSION exists in packages and CI; a checkout's computed version follows from the hashed sources.
     for p in sorted(q for q in [ROOT / 'CMakeLists.txt', ROOT / 'deps.lock.json', ROOT / 'VERSION'] + list((ROOT / 'src').glob('*')) + list((ROOT / 'scripts').glob('*.py')) if q.is_file()):
@@ -106,7 +107,7 @@ def fingerprint(compiler):
         raise ValueError('C++ compiler not found; use an x64 C++ developer shell')
     version = subprocess.check_output([resolved, '--version'], text=True)
     return dict(contract=CONTRACT, sources=h.hexdigest(), compiler=resolved, compiler_version=version,
-                cmake_version=subprocess.check_output(['cmake', '--version'], text=True),
+                cmake_version=subprocess.check_output([cmake, '--version'], text=True),
                 ninja_version=subprocess.check_output(['ninja', '--version'], text=True),
                 host=platform.system(), architecture=platform.machine())
 
@@ -127,10 +128,11 @@ def prepare(info, rom, args):
     else:
         compiler = args.compiler or 'clang++'
     media = media_for(info, args)
+    cmake = str(ensure_cmake())
     media_identity = {role: {k: v for k, v in meta.items() if k != 'path'}
                       for role, (meta, _) in media.items()}
     identity = dict(rom=info['sha256'], revision=info['revision'], region=info['region'],
-                    profile=info['profile'], media=media_identity, ipl=sha(ipl), tool=fingerprint(compiler))
+                    profile=info['profile'], media=media_identity, ipl=sha(ipl), tool=fingerprint(compiler, cmake))
     identity["achievements"] = achievement_inputs(BUILD)
     discovery = LOCAL / 'discovery' / info['sha256'] / sha(ipl)
     if media_identity:
@@ -160,12 +162,12 @@ def prepare(info, rom, args):
         options = package_options(build)
         if os.name == 'nt' and '--fresh' not in options:
             options += bootstrap_llvm.cache_options(build, 'snes-native')
-        subprocess.run(['cmake', '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
+        subprocess.run([cmake, '-S', str(ROOT), '-B', str(build), '-G', 'Ninja',
                         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER=' + ccompiler,
                         '-DPython3_EXECUTABLE=' + sys.executable,
                         '-DCMAKE_CXX_COMPILER=' + compiler, '-DSNN_PREPARED=' + str(out), *options,
                         *(['-DSNN_SDL3=ON', '-DSDL3_DIR=' + str(SDL3 / 'lib/cmake/SDL3')] if SDL3.is_dir() else [])], check=True)
-        subprocess.run(['cmake', '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
+        subprocess.run([cmake, '--build', str(build), '--target', 'snn-machine', '--parallel', '3'], check=True)
         shutil.copy(build / exe.name, exe)  # keeps the execute permission on POSIX
         write_json(stamp, dict(identity=identity, executable_sha256=sha(exe.read_bytes()),
                               boards_sha256=sha((out / 'boards.bml').read_bytes()),

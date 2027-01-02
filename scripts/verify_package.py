@@ -19,7 +19,8 @@ FORBIDDEN_SUFFIXES = {'.sfc', '.smc', '.swc', '.fig', '.bs', '.st', '.gb', '.gbc
                       '.ram', '.sav', '.ppm', '.wav', '.bml', '.zst'}
 FORBIDDEN_PARTS = {'.local', 'content', '.git', 'aot', 'discovery', 'state', 'catalog'}
 REQUIRED = ['VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.pt-BR.md', 'scripts/snes.py',
-            'deps.lock.json', 'scripts/update.py', 'scripts/bootstrap_llvm.py', 'scripts/windows_llvm.cmake',
+            'deps.lock.json', 'scripts/update.py', 'scripts/archive_cache.py', 'scripts/bootstrap_cmake.py',
+            'scripts/bootstrap_llvm.py', 'scripts/windows_llvm.cmake',
             'scripts/prepare_windows.py', 'launcher/probe.py', 'CMakeLists.txt', 'external/ares/LICENSE', 'external/ares-source.json',
             'external/ares/ares/System/Super Famicom/boards.bml']
 
@@ -92,11 +93,18 @@ def verify(root):
             if name not in manifest['files'] or name in links or not (root / name).stat().st_size:
                 raise ValueError('missing cover download dependency: ' + name)
     else:
-        required = ['tools/python/bin/python3', 'tools/cmake/bin/cmake', 'tools/ninja']
+        required = ['tools/python/bin/python3', 'tools/ninja']
         required += ['snes-native', 'snes-native-ui'] if manifest['platform'].startswith('linux-') else ['scripts/prepare-macos.sh']
         for name in required:
             if not manifest['files'].get(name) or not (root / name).stat().st_size:
                 raise ValueError('missing preparation tool: ' + name)
+    version = json.loads((root / 'deps.lock.json').read_bytes())['release_tools'][manifest['platform']]['cmake']['version']
+    if manifest.get('bundled_tools', {}).get('cmake') != version:
+        raise ValueError('packaged CMake differs from the lock')
+    binary = 'cmake.exe' if manifest['platform'].startswith('windows-') else 'cmake'
+    for name in (f'tools/cmake/bin/{binary}', f"tools/cmake/share/cmake-{version.rsplit('.', 1)[0]}/Modules/CMake.cmake"):
+        if name not in manifest['files'] or not (root / name).stat().st_size:
+            raise ValueError('missing preparation tool: ' + name)
     for file in achievement_files(manifest['platform']):
         name = 'tools/achievements/' + file
         if name not in manifest['files'] or name in links or not (root / name).stat().st_size:

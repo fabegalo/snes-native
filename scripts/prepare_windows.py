@@ -23,7 +23,7 @@ URL = "https://aka.ms/vs/stable/vs_buildtools.exe"
 
 def ready():
     return (os.environ.get("INCLUDE") and os.environ.get("LIB")
-            and all(shutil.which(tool) for tool in ("rc", "cmake", "ninja")))
+            and all(shutil.which(tool) for tool in ("rc", "ninja")))
 
 
 def configure():

@@ -122,12 +122,35 @@ def ares_pin():
             adapt.ROOT, adapt.ARES = saved
 
 
+def cmake_tools():
+    from archive_cache import cached
+    from package import PLATFORMS, cmake_destination
+
+    tools = json.loads((ROOT / 'deps.lock.json').read_bytes())['release_tools']
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        for platform in PLATFORMS:
+            pin = tools[platform]['cmake']
+            assert pin['version'] == '4.5.2'
+            assert '/v4.5.2/cmake-4.5.2-' in pin['url']
+            filename = pin['url'].rsplit('/', 1)[1]
+            (root / filename).write_bytes(b'incomplete download')
+            expect_error(lambda: cached(pin, root), 'cached archive hash mismatch')
+            prefix = ('CMake.app', 'Contents') if platform.startswith('macos-') else ()
+            module = ('share', 'cmake-4.5', 'Modules', 'CMake.cmake')
+            assert cmake_destination(root, prefix + module, pin['version']) == root / 'tools/cmake' / Path(*module)
+            assert cmake_destination(root, prefix + ('share', 'cmake-3.31', 'Modules', 'unused'), pin['version']) is None
+            notice = ('doc', 'cmake', 'cmcppdap', 'NOTICE')
+            assert cmake_destination(root, prefix + notice, pin['version']) == root / 'licenses/CMake/cmcppdap/NOTICE'
+
+
 def package_verifier():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         version = '0.1.0-alpha.2'
         files = {'VERSION': version + '\n', 'LICENSE': 'BSD', 'THIRD_PARTY_NOTICES.md': '', 'README.md': '',
-                 'README.pt-BR.md': '', 'scripts/snes.py': '', 'deps.lock.json': '{}', 'scripts/update.py': '',
+                 'README.pt-BR.md': '', 'scripts/snes.py': '', 'deps.lock.json': (ROOT / 'deps.lock.json').read_text(encoding='utf-8'),
+                 'scripts/update.py': '', 'scripts/archive_cache.py': '', 'scripts/bootstrap_cmake.py': '',
                  'scripts/bootstrap_llvm.py': '', 'scripts/windows_llvm.cmake': '', 'scripts/prepare_windows.py': '',
                  'launcher/probe.py': '',
                  'CMakeLists.txt': '', 'external/ares/LICENSE': 'ISC', 'external/ares-source.json': '{}'}
@@ -136,7 +159,7 @@ def package_verifier():
             (root / name).write_text(text, encoding='utf-8', newline='\n')
 
         def seal():
-            manifest = dict(format=1, version=version, platform='linux-x64',
+            manifest = dict(format=1, version=version, platform='linux-x64', bundled_tools={'cmake': '4.5.2'},
                             files={p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                                    for p in root.rglob('*') if p.is_file() and p.name != 'package-manifest.json'
                                    and '__pycache__' not in p.parts})
@@ -152,6 +175,11 @@ def package_verifier():
         for name in ('tools/python/bin/python3', 'tools/cmake/bin/cmake', 'tools/ninja', 'snes-native', 'snes-native-ui'):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_bytes(b'tool')
+        seal()
+        expect_error(lambda: verify(root), 'cmake-4.5/Modules/CMake.cmake')
+        module = root / 'tools/cmake/share/cmake-4.5/Modules/CMake.cmake'
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b'module')
         seal()
         # An internally consistent package still needs the target SDK and a linked launcher.
         expect_error(lambda: verify(root), 'tools/achievements/LICENSE-native-achievements.txt')
@@ -234,6 +262,7 @@ if __name__ == '__main__':
     versions()
     computed_version()
     ares_pin()
+    cmake_tools()
     package_verifier()
     zip_archive()
     ares_export_covers_preparation()

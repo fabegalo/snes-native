@@ -7,7 +7,6 @@ saves, caches and generated translations are never included.
 """
 import argparse
 import configparser
-import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -18,12 +17,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import compute_version  # noqa: E402
+import bootstrap_cmake  # noqa: E402
+from archive_cache import cached, sha  # noqa: E402
 from verify_package import achievement_files, verify  # noqa: E402
 
 # Timestamp of every ZIP entry: before any build, in every time zone (see archive()).
@@ -42,11 +42,6 @@ SOURCES = ['CMakeLists.txt', 'deps.lock.json', 'LICENSE', 'README.md', 'README.p
 SOURCE_DIRS = ['src', 'scripts', 'docs', 'licenses']
 
 
-def sha(path):
-    with open(path, 'rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
-
-
 def git(*args, cwd=ROOT, binary=False):
     return subprocess.check_output(['git', *args], cwd=cwd, text=not binary)
 
@@ -54,23 +49,6 @@ def git(*args, cwd=ROOT, binary=False):
 def copy(source, destination):
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination)
-
-
-def cached(entry, cache):
-    """A pinned archive from the cache, downloaded once and always SHA-256 verified."""
-    cache.mkdir(parents=True, exist_ok=True)
-    path = cache / entry.get('filename', entry['url'].rsplit('/', 1)[1])
-    if not path.exists():
-        pending = path.with_suffix(path.suffix + '.pending')
-        with urllib.request.urlopen(entry['url'], timeout=120) as source, pending.open('wb') as output:
-            shutil.copyfileobj(source, output, 1024 * 1024)
-        if sha(pending) != entry['sha256']:
-            pending.unlink()
-            raise ValueError('download hash mismatch: ' + entry['url'])
-        pending.replace(path)
-    if sha(path) != entry['sha256']:
-        raise ValueError('cached archive hash mismatch: ' + str(path))
-    return path
 
 
 def safe_member(name, prefix=''):
@@ -133,6 +111,19 @@ def bundle_achievements(output, values, target):
         copy(Path(sdk) / file, output / 'tools/achievements' / file)
 
 
+def cmake_destination(output, parts, version):
+    """Keep the native driver, its module tree and notices in both archive formats."""
+    if parts[:2] == ('CMake.app', 'Contents'):
+        parts = parts[2:]
+    if parts in (('bin', 'cmake'), ('bin', 'cmake.exe')) or (
+            parts[:2] == ('share', bootstrap_cmake.module_dir(version)) and parts[2:3] != ('Help',)):
+        return output / 'tools/cmake' / Path(*parts)
+    if (parts[:1] == ('doc',) and 'html' not in parts
+            and parts[-1].lower().startswith(('copying', 'copyright', 'license', 'notice'))):
+        return output / 'licenses/CMake' / Path(*parts[2:])
+    return None
+
+
 def windows_runtime(output, architecture, cache):
     """Pinned Python/CMake/Ninja under tools/, and the Microsoft C++ runtime next to the launcher."""
     pins = json.loads((ROOT / 'deps.lock.json').read_text())['release_tools']['windows-' + architecture]
@@ -149,15 +140,10 @@ def windows_runtime(output, architecture, cache):
     copy(tools / 'python/LICENSE.txt', licenses / 'Python/LICENSE.txt')
     with zipfile.ZipFile(cached(pins['cmake'], cache)) as archive:
         for item in archive.infolist():
-            relative = PurePosixPath(*safe_member(item.filename).parts[1:])
-            if item.is_dir() or not relative.parts:
+            if item.is_dir():
                 continue
-            # cmake.exe and its modules; the HTML/manual documentation is not needed to build.
-            if relative.as_posix() == 'bin/cmake.exe' or (relative.parts[:2] == ('share', 'cmake-3.31') and relative.parts[2:3] != ('Help',)):
-                target = tools / 'cmake' / relative
-            elif relative.parts[0] == 'doc' and 'html' not in relative.parts and relative.name.lower().startswith(('copying', 'copyright', 'license')):
-                target = licenses / 'CMake' / PurePosixPath(*relative.parts[2:])
-            else:
+            target = cmake_destination(output, safe_member(item.filename).parts[1:], pins['cmake']['version'])
+            if target is None:
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(item))
@@ -204,13 +190,8 @@ def posix_runtime(output, target, cache):
                         continue
                     dest = tools / tool / Path(*parts)
                 else:
-                    if parts[:2] == ('CMake.app', 'Contents'):
-                        parts = parts[2:]
-                    if parts == ('bin', 'cmake') or (parts[:2] == ('share', 'cmake-3.31') and parts[2:3] != ('Help',)):
-                        dest = tools / tool / Path(*parts)
-                    elif parts[:1] == ('doc',) and 'html' not in parts and parts[-1].lower().startswith(('copying', 'copyright', 'license')):
-                        dest = licenses / 'CMake' / Path(*parts[2:])
-                    else:
+                    dest = cmake_destination(output, parts, pins['cmake']['version'])
+                    if dest is None:
                         continue
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with archive.extractfile(member) as source, dest.open('xb') as stream:
@@ -224,8 +205,7 @@ def posix_runtime(output, target, cache):
         ninja.write_bytes(z.read('ninja'))
         ninja.chmod(0o755)
     subprocess.run([python, '-I', '-B', '-c', 'import json, hashlib, ssl, tarfile, zipfile, lzma, ctypes'], check=True)
-    for binary in (tools / 'cmake/bin/cmake', ninja):
-        subprocess.run([binary, '--version'], check=True)
+    subprocess.run([ninja, '--version'], check=True)
     return {name: pins[name]['version'] for name in ('python', 'cmake', 'ninja')}
 
 
@@ -393,6 +373,10 @@ def main():
         parser.error('packages are built on their own operating system')
     build, output = args.build.resolve(), args.output.resolve()
     values = dict(re.findall(r'^([A-Za-z_0-9]+):[^=]*=(.*)$', (build / 'CMakeCache.txt').read_text(encoding='utf-8'), re.M))
+    version_pin = json.loads((ROOT / 'deps.lock.json').read_bytes())['release_tools'][target]['cmake']['version']
+    configured = '.'.join(values.get(f'CMAKE_CACHE_{key}_VERSION', '') for key in ('MAJOR', 'MINOR', 'PATCH'))
+    if configured != version_pin:
+        parser.error(f'Reconfigure with scripts/bootstrap_cmake.py (CMake {version_pin}) before packaging')
     if host == 'windows':
         import bootstrap_llvm
         if bootstrap_llvm.cache_options(build, 'snes-native'):
@@ -409,6 +393,8 @@ def main():
     qt_version = deploy_qt(build, output, values, target)
     bundle_achievements(output, values, target)
     tools = windows_runtime(output, target.split('-')[1], args.cache) if host == 'windows' else posix_runtime(output, target, args.cache)
+    binary = 'cmake.exe' if host == 'windows' else 'cmake'
+    bootstrap_cmake.check(output / 'tools/cmake/bin' / binary, version_pin)
     if args.sdl3 and host != 'windows':
         bundle_sdl3(args.sdl3.resolve(), output)
     qt_licenses(output, args.cache)

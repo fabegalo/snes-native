@@ -107,6 +107,10 @@ jobs:
           [ -z "$icu" ] || fetch "qt.qt6.683.$kit" "$icu" "$prefix/lib"
           echo "QT_PREFIX=$prefix" >> "$GITHUB_ENV"
 
+      - name: Provision verified CMake and CTest (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: python3 scripts/bootstrap_cmake.py --cache "$RUNNER_TEMP/release-cache" --github-path
+
       # SDL loads X11/Wayland/ALSA/PulseAudio/PipeWire at run time, so users need none of the -dev packages.
       - name: Build SDL 3 (pinned source, SHA-256 verified, Linux/macOS)
         if: runner.os != 'Windows'
@@ -182,7 +186,9 @@ jobs:
             $value = [Environment]::GetEnvironmentVariable($name)
             if ($value) { "$name=$value" >> $env:GITHUB_ENV }
           }
-          "PATH=$llvm;$env:PATH" >> $env:GITHUB_ENV
+          $cmake = python scripts/bootstrap_cmake.py --cache "$env:RUNNER_TEMP/release-cache"
+          if ($LASTEXITCODE -ne 0) { throw "CMake verification failed" }
+          "PATH=$cmake;$llvm;$env:PATH" >> $env:GITHUB_ENV
           & "$llvm\clang-cl.exe" --version
           python -B tests/first_use.py
 

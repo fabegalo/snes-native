@@ -50,7 +50,7 @@ commit and contain, besides own code and the ares subset above:
 | --- | --- | --- |
 | Qt 6.8.3 libraries and plugins | LGPL-3.0, with third-party code under the licenses in its `LICENSES/` | `licenses/Qt/<module>/` (license texts and `ATTRIBUTIONS.txt` from Qt's `qt_attribution.json`); `licenses/Qt/SOURCES.txt` lists the exact source archives and SHA-256 |
 | Python 3.15.3 (embedded on Windows, standalone on Linux and macOS) | PSF License 2.0 and the licenses of its bundled libraries | `licenses/Python/LICENSE.txt` |
-| CMake 3.31.12 | BSD-3-Clause and its bundled libraries (curl, libarchive, liblzma, librhash, libuv, nghttp2, zlib, zstd, KWSys) | `licenses/CMake/` |
+| CMake 4.5.2 | BSD-3-Clause and its bundled libraries (curl, libarchive, liblzma, librhash, libuv, nghttp2, rapidhash, cppdap, zlib, zstd, KWSys) | `licenses/CMake/` |
 | Ninja 1.13.2 | Apache-2.0 | `licenses/Ninja/LICENSE.txt` |
 | Microsoft Visual C++ runtime DLLs (Windows) | Visual Studio redistribution terms | `licenses/Microsoft/Redist.txt` |
 | SDL 3.4.22 headers, shared library and CMake package (Linux, macOS) | Zlib, Copyright (C) 1997-2026 Sam Lantinga | `licenses/SDL3/LICENSE.txt` |

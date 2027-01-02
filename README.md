@@ -45,11 +45,14 @@ If a session stops with **AOT_MISS** (exit 3), choose **Prepare** again to inclu
 <details>
 <summary>Windows x64 · toolchain and commands</summary>
 
-Use Git, Python 3.10+, CMake 3.24+, Ninja and a C++20 compiler. On Windows, use an x64 developer shell with the Windows SDK and MSVC libraries. CMake downloads and verifies LLVM 23.1.7 automatically. The launcher needs Qt 6.4+.
+Use Git, Python 3.10+, Ninja and a C++20 compiler. On Windows, use an x64 developer shell with the Windows SDK and MSVC libraries. The bootstrap script verifies CMake 4.5.2 and CMake provisions LLVM 23.1.7 automatically. The launcher needs Qt 6.4+.
 
 ```powershell
 git clone --recurse-submodules https://github.com/fabegalo/snes-native.git
 cd snes-native
+$cmakeBin = python scripts/bootstrap_cmake.py
+if ($LASTEXITCODE) { throw "CMake" }
+$env:PATH = "$cmakeBin;$env:PATH"
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 3
 ctest --test-dir build --output-on-failure
