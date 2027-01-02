@@ -136,14 +136,19 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
     analysis_steps = 0
     for role, data in sources.items():
         for start, opcode in enumerate(data):
-            if opcode not in (0xa9, 0xa2, 0xa0, 0xc2, 0xe2, 0xad, 0xaf):
+            if opcode not in (0xa9, 0xa2, 0xa0, 0xc2, 0xe2, 0xad, 0xaf, 0xf4):
+                continue
+            if opcode == 0xf4 and data[start+3:start+5] != b'\xab\xab':
                 continue
             # Enumerate both operand widths offline, including possible alignments.
             for initial in range(4):
                 m8, x8 = bool(initial & 2), bool(initial & 1)
                 values = [0, 0, 0]
                 masks = [0, 0, 0]
-                direct = None
+                # Reset D and DBR are candidates only. Each store is still
+                # guarded by the physical address and byte at execution.
+                direct = 0
+                data_bank = 0
                 # Binary arithmetic is one candidate mode, not a proof for decimal-mode paths.
                 carry, decimal, zero, negative = None, False, None, None
                 cells, ports = {}, [None]*4
@@ -271,13 +276,22 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                         raise ValueError('static writable-code analysis step budget exceeded')
                     if p >= len(data) or p-window > 192 or (step >= 4096 and cursor is None and not snapshots):
                         break
-                    snapshot = p, window, m8, x8, tuple(values), tuple(masks), direct, carry, decimal, zero, negative, tuple(sorted(cells.items())), tuple(ports), cursor, pending, tuple(calls), tuple(saved_flags), tuple(sorted(regs.items()))
+                    snapshot = p, window, m8, x8, tuple(values), tuple(masks), direct, data_bank, carry, decimal, zero, negative, tuple(sorted(cells.items())), tuple(ports), cursor, pending, tuple(calls), tuple(saved_flags), tuple(sorted(regs.items()))
                     if snapshot in visited:
                         break
                     visited.add(snapshot)
                     op = data[p]
                     p += 1
-                    if op in (0xc2, 0xe2):
+                    if op == 0xf4 and data[p+2:p+4] == b'\xab\xab':
+                        # PEA pushes high then low. PLB twice leaves the high byte in DBR.
+                        data_bank = data[p+1]
+                        zero, negative = data_bank == 0, bool(data_bank & 0x80)
+                        p += 4
+                    elif op == 0xab:
+                        # With no tracked stack value, retain the original bank-zero
+                        # candidate. Never carry a previously inferred bank across PLB.
+                        data_bank = 0
+                    elif op in (0xc2, 0xe2):
                         if p >= len(data):
                             break
                         bits = data[p]; p += 1
@@ -346,8 +360,9 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                         if relative is not None:
                             for n in range(width):
                                 cells[relative+n] = (value >> (8*n)) & 255 if (mask >> (8*n)) & 255 == 255 else None
+                        bank = target >> 16 if size == 3 else data_bank if size == 2 else 0
                         if size != 1 or direct is not None:
-                            emit(target >> 16 if size == 3 else 0, target & 65535, value, mask, width, size == 3)
+                            emit(bank, target & 65535, value, mask, width, size == 3)
                     elif op in (0xe6, 0xc6):  # INC/DEC dp updates a tracked cell
                         if p >= len(data):
                             break
@@ -513,7 +528,7 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
                         carry = op == 0x38
                     elif op in (0xd8, 0xf8):
                         decimal = op == 0xf8
-                    elif op in (0xea, 0x78, 0x58, 0x48, 0x8b, 0xab, 0xda, 0x5a, 0x0b, 0x4b):
+                    elif op in (0xea, 0x78, 0x58, 0x48, 0x8b, 0xda, 0x5a, 0x0b, 0x4b):
                         pass
                     else:
                         # Unknown instructions end this path; never assume a register survived.
@@ -675,6 +690,65 @@ def upload_blocks(data):
 
 SPC_BRANCHES = {0x2f: None, 0xd0: ('z', False), 0xf0: ('z', True), 0x10: ('n', False),
                 0x30: ('n', True), 0x90: ('c', False), 0xb0: ('c', True)}
+
+
+def captured_bootstraps(images):
+    """Find bounded indexed copy loops in prior, verified memory snapshots."""
+    entries = set()
+    for image in images:
+        start = 0x200
+        while (pc := image.find(b'\xcd', start)) != -1:
+            start = pc+1
+            # MOV X,#imm followed by MOV A,!abs+X and a postincrement store.
+            # The symbolic pass decides which stores are actually reachable.
+            if image[pc+2:pc+3] != b'\xf5' or 0xaf not in image[pc+5:pc+32]:
+                continue
+            entries.add((pc, image[pc:pc+1024]))
+            if len(entries) >= 256:
+                return entries
+    return entries
+
+
+def spc_local_patches(images):
+    """Bounded masked stores to following code in hash-verified APURAM images."""
+    variants = set()
+    for image in images:
+        # Only consider code above both direct pages. A direct store below
+        # cannot change the instruction sequence being analyzed here.
+        start = 0x200
+        while (start := image.find(b'\x28', start)) != -1 and start+1 < len(image):
+            mask = image[start+1]  # AND A,#imm
+            p = start+2
+            start += 1
+            if not 1 <= mask.bit_count() <= 4:
+                continue
+            values = {0}
+            for bit in range(8):
+                if mask & (1 << bit):
+                    values |= {v | (1 << bit) for v in values}
+            for _ in range(8):
+                if p+2 >= len(image):
+                    break
+                op, arg = image[p], image[p+1]
+                if op == 0xc5:  # MOV !abs,A
+                    target = arg | image[p+2] << 8
+                    if p+3 <= target < min(p+35, len(image)) and image[target] in values:
+                        variants.update((target, v) for v in values if v != image[target])
+                        if len(variants) > 65536:
+                            raise ValueError('static SPC patch budget exceeded')
+                    break
+                if op == 0x1c:  # ASL A
+                    values = {(v << 1) & 255 for v in values}
+                elif op == 0x5c:  # LSR A
+                    values = {v >> 1 for v in values}
+                elif op == 0x08:  # OR A,#imm
+                    values = {v | arg for v in values}
+                elif op == 0x48:  # EOR A,#imm
+                    values = {v ^ arg for v in values}
+                elif op != 0xc4:  # MOV dp,A leaves A unchanged
+                    break
+                p += 1 if op in (0x1c, 0x5c) else 2
+    return sorted(variants)
 
 
 def spc_loader_writes(entries, sequences, step_budget=8_000_000, *, bootstrap=False):

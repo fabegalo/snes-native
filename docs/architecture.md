@@ -96,8 +96,12 @@ SPC700 IPL operations bind to its separately hashed 64-byte image and address.
 `scripts/ram_aot.py` now derives writable-code candidates directly from the hashed
 original inputs, before execution. It tracks constant 65C816 registers and operand
 widths, binary arithmetic and known branch conditions, indexed writes and bounded
-generation loops, and constant MVN/MVP copies with supported ROM wiring. It tracks
-known direct-page pointer/length cells, indexed and indirect ROM reads, absolute
+generation loops, and constant MVN/MVP copies with supported ROM wiring.
+It starts with the reset direct page as a candidate and tracks TCD changes.
+For absolute stores it recognizes PEA followed by two PLB instructions, using
+the high byte for DBR. An untracked PLB retains the original bank-zero
+candidate. The analysis tracks known direct-page pointer/length cells,
+indexed and indirect ROM reads, absolute
 and long ROM loads (absolute data reads assume DBR equals the code's bank; a wrong
 assumption only adds a guarded variant that never matches), destinations in WRAM,
 battery cartridge RAM following the declared LoROM/HiROM masks and the BS-X SRAM
@@ -147,6 +151,11 @@ offset arrays. Sparse static variants are emitted as one sorted table of
 address and byte guard is unchanged.
 
 Observed hash-identified RAM images remain optional additional offline inputs.
+For an SPC700 capture the offline pass considers at most 256 indexed copy
+loops, each with a 1 KiB source window. It also tracks narrow immediate masks
+through at most eight operations into an absolute store in the next 32 bytes
+of code. The captured target byte must be one of the possible results. Only
+the remaining guarded values are added, capped at 65,536 address/byte pairs.
 A genuinely missing entry still stops with exit 3 and records a bounded image.
 Only a later offline build can add operations. Variants remain guarded by mapped
 address and expected opcode, while operands are dynamic bus reads. There is no

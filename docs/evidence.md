@@ -715,6 +715,25 @@ reopened the fixture library on Unicode paths. The latter also reopened 20
 cartridges plus the IPL. Import counts do not establish gameplay or save
 coverage. Physical controls and a commercial PAL run remain unverified.
 
+### Windows x64 offline recovery checks
+
+With the input schedule above and private saves, the following runs completed
+2,400 frames with audio. The table lists previously captured, hash-checked
+RAM pages used during preparation. Each miss stops execution before the
+unknown operation. Preparation always occurs in a separate offline step.
+
+| Cartridge | Extra input pages | Result |
+| --- | --- | --- |
+| Chrono Trigger | WRAM + APURAM | Passed the WRAM stop at 359, reached the opening dialogue |
+| Super Mario RPG | APURAM | Passed the changing SPC instruction at 495, reached the opening with 92,954,993 SA-1 operations |
+| The Mask | WRAM | Cold execution reached 1,173, the next preparation reached the level |
+| Doom | Two APURAM images | The first passed the relocated loader, the second reached the level with 131,379,045 GSU operations |
+
+The initial ROM-only analysis over 20 supplied SNES cartridges retained all
+22,549,486 CPU and SPC address/byte candidates from 201b91f and added 87,129.
+This checks static coverage only. Cold boot, gameplay, persistence and sustained
+speed require separate checks. The sample still lacks a commercial PAL cartridge.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

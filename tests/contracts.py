@@ -56,6 +56,23 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect(p)
 
+    def test_spc_patch_is_bound_to_the_captured_address(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            cart = root / 'cart.sfc'
+            cart.write_bytes(cartridge())
+            meta, rom = inspect(cart)
+            image = bytearray(65536)
+            image[0x300:0x308] = bytes.fromhex('28020801c5070301')
+            (root / ('spc-' + sha(image) + '.bin')).write_bytes(image)
+            out = root / 'out'
+            generate(meta, rom, bytes(64), root, out)
+            code = (out / 'spc-guest.cpp').read_text(encoding='utf-8')
+            self.assertIn(f'{(0x307 << 8) | 3}ull,', code)
+            self.assertNotIn(f'{(0x308 << 8) | 3}ull,', code)
+            self.assertIn('snn::missing("spc",pc)', code)
+            self.assertIn('smp.nativeFetch()!=e->byte', code)
+
     def test_aot_is_bound_to_address_and_input(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'cart.sfc'

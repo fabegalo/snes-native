@@ -3,7 +3,7 @@ import json
 import re
 from content import sha
 from family import board_text
-from ram_aot import discover, game_boy_writes
+from ram_aot import captured_bootstraps, discover, game_boy_writes, spc_loader_writes, spc_local_patches
 
 
 def captures_from(directory):
@@ -84,6 +84,12 @@ def generate(info, rom, ipl, captures, out, media=None):
     out.mkdir(parents=True, exist_ok=True)
     cpu_images, spc_images, gb_images, gsu_images, files = captures_from(captures)
     static_cpu, static_spc, report = discover(info, rom, media)
+    relocated, complete = spc_loader_writes(captured_bootstraps(spc_images), (), bootstrap=True)
+    report['spc_captured_relocation'] = dict(variants=len(relocated), within_budget=complete)
+    static_spc.extend((target, bytes([value])) for target, value in sorted(relocated))
+    patches = spc_local_patches(spc_images)
+    report['spc_local_patch_variants'] = len(patches)
+    static_spc.extend((target, bytes([value])) for target, value in patches)
     static_gb = game_boy_writes(media)
     report['gb_constant_write_variants'] = len(static_gb)
     (out / 'preparation.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

@@ -42,6 +42,28 @@ class WritableCodeContracts(unittest.TestCase):
             self.assertIn((2, offset, 0x8d), writes)
         self.assertIn((2, 0x12009, 0x6b), writes)
 
+    def test_reset_direct_page_and_data_bank_stores(self):
+        info = {'profile': 'cartridge', 'mapping': 'HiROM'}
+        # SEP; LDA #imm; STA dp. A later TCD must still relocate direct stores.
+        code = bytes.fromhex('e220a95c854ac220a900125be220a96b854b')
+        writes, _ = constant_writes(info, {'rom': code})
+        self.assertIn((2, 0x4a, 0x5c), writes)
+        self.assertIn((2, 0x124b, 0x6b), writes)
+        # Unequal high/low bytes catch reversed PEA order. DBR never affects direct stores.
+        code = bytes.fromhex('f42a7f ab ab c230 a2446b 8e20a3 8622')
+        writes, _ = constant_writes(info, {'rom': code})
+        self.assertIn((2, 0x1a320, 0x44), writes)
+        self.assertIn((2, 0x1a321, 0x6b), writes)
+        self.assertIn((2, 0x22, 0x44), writes)
+        self.assertNotIn((2, 0x10022, 0x44), writes)
+        for prefix in ('f42a7fab', 'f42a7fababab'):
+            writes, _ = constant_writes(info, {'rom': bytes.fromhex(prefix)+code[5:]})
+            self.assertNotIn((2, 0x1a320, 0x44), writes)
+
+        # A pull without a known stack value preserves prior low WRAM candidates.
+        writes, _ = constant_writes(info, {'rom': bytes.fromhex('a9a3ab8d1d08')})
+        self.assertIn((2, 0x81d, 0xa3), writes)
+
     def test_constant_block_move_uses_original_rom_mapping(self):
         rom = bytearray(32768)
         code = bytes.fromhex('c230a20281a00020a90300547e80')
@@ -167,6 +189,33 @@ class WritableCodeContracts(unittest.TestCase):
         self.assertEqual(upload_blocks(loader+driver.replace(b'\xbd', b'\0')), [])
         relocated = driver.replace(b'\0\x03', b'\0\x04')
         self.assertEqual([off for off, _, _ in upload_blocks(loader+relocated)], [len(loader)])
+
+    def test_captured_indexed_copy_requires_known_source_and_reachable_store(self):
+        from ram_aot import captured_bootstraps, spc_loader_writes
+        copy = bytes.fromhex('cd00f51004afc80490f85f0000') + bytes(3) + bytes.fromhex('6f010203')
+        def relocated(code):
+            entries = captured_bootstraps([bytes(0x400) + code])
+            return spc_loader_writes(entries, (), bootstrap=True)[0]
+
+        self.assertEqual(relocated(copy),
+                         {(base+i, b) for base in (0, 0x100) for i, b in enumerate(copy[-4:])})
+        self.assertFalse(relocated(copy[:16]))
+        self.assertFalse(relocated(copy[:5]+bytes.fromhex('6faf')+copy[7:]))
+        self.assertFalse(relocated(copy[:5]))
+
+    def test_masked_local_spc_stores_only_emit_narrow_guarded_variants(self):
+        from ram_aot import spc_local_patches
+        def image(code):
+            return bytes(0x340) + bytes.fromhex(code)
+
+        code = '2803 c401 1c 0810 c54b03 00 12'
+        self.assertEqual(spc_local_patches([image(code)]),
+                         [(0x34b, 0x10), (0x34b, 0x14), (0x34b, 0x16)])
+        self.assertEqual(spc_local_patches([image('2804 5c 4801 c54803 01')]), [(0x348, 3)])
+        for bad in (code.replace('2803', '28ff'), code.replace('c401', 'e401'),
+                    code.replace('c54b03', 'c54b01'), code.replace('12', '7f'),
+                    code.replace('4b03', '4003'), code[:-2], '28', '2801c504'):
+            self.assertFalse(spc_local_patches([image(bad)]))
 
     def test_paired_bootstrap_relocates_known_bytes_before_any_handshake(self):
         from ram_aot import spc_loader_writes
