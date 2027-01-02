@@ -523,11 +523,75 @@ def constant_writes(info, sources, spc_writes=None, transfers=None):
     return writes, copies
 
 
+def split_blocks(stream, boundary, entry):
+    spans, crossed, p = [], False, 0
+    for _ in range(1024):
+        if p+4 > len(stream):
+            return
+        size, target = struct.unpack_from('<HH', stream, p)
+        p += 4
+        if not size:
+            if crossed and len(spans) >= 3 and target == entry:
+                return [(base, stream[lo:hi]) for base, lo, hi in spans]
+            return
+        if p+size > len(stream) or target+size > 65536:
+            return
+        crossed |= p < boundary < p+size
+        spans.append((target, p, p+size))
+        p += size
+
+
+def split_uploads(data, known):
+    """Bounded candidates spanning two nonconsecutive 32 KiB ROM windows.
+
+    Require a stack prologue, a block crossing the window boundary, at least
+    three complete blocks and a jump to the first destination. Only accept a
+    unique continuation. Never infer bytes between windows or alter mapper state.
+    """
+    window = 0x8000
+    budget = 128 * 1024 * 1024
+    cursor = 4
+    while True:
+        # CLRP, MOV X,#imm, MOV SP,X.
+        pos = data.find(b'\x20\xcd', cursor)
+        if pos < 0 or pos+4 > len(data):
+            return
+        cursor = pos+1
+        start = pos-4
+        if start in known or data[pos+3] != 0xbd:
+            continue
+        length, entry = struct.unpack_from('<HH', data, start)
+        if length < 16 or entry < 0x100 or entry+length > 65536:
+            continue
+        boundary = (start//window+1)*window
+        if boundary >= len(data):
+            continue
+        head = data[start:boundary]
+        match = None
+        for bank in range(0, len(data), window):
+            if bank == boundary-window:
+                continue
+            budget -= len(head)+window
+            if budget < 0:
+                return
+            stream = head + data[bank:bank+window]
+            blocks = split_blocks(stream, len(head), entry)
+            if blocks is None:
+                continue
+            if match is not None or bank == boundary:
+                break  # Ambiguous, or already contiguous.
+            match = blocks
+        else:
+            if match is not None:
+                yield start, entry, match
+
+
 def upload_blocks(data):
     """IPL block streams: (length16, destination16, payload)*, (0, entry16).
 
-    Require two adjacent blocks or at least three non-adjacent blocks, a valid
-    terminator returning to the first code block, and bounded writes. Never fill holes.
+    Single blocks require a return to their start and a stack setup signature.
+    Otherwise require two adjacent or three non-adjacent blocks, a terminator
+    returning to the first code block, and bounded writes. Never fill holes.
     """
     used = set()
     results = []
@@ -540,9 +604,22 @@ def upload_blocks(data):
         if length < 16 or address < 0x100 or address+length > 65536 or end+4 > len(data):
             continue
         next_length, next_address = struct.unpack_from('<HH', data, end)
-        if not next_length or next_address+next_length > 65536:
+        if next_address+next_length > 65536:
             continue
-        adjacent = next_address == address+length
+        if not next_length:
+            # A repeated destination alone also matches ordinary graphics data.
+            # Look for MOV X,#imm / MOV SP,X near entry, allowing port setup first.
+            # This selects candidates only. Runtime still guards every address and byte.
+            if next_address != address:
+                continue
+            prefix = data[start+4:min(end, start+4+32)]
+            if not any(prefix[i] == 0xcd and prefix[i+2] == 0xbd for i in range(len(prefix)-2)):
+                continue
+            minimum = 1
+        elif next_address == address+length:
+            minimum = 2
+        else:
+            minimum = 3
         p, spans, headers, total = start, [], [], 0
         for _ in range(1024):
             if p+4 > len(data):
@@ -550,8 +627,8 @@ def upload_blocks(data):
             length, target = struct.unpack_from('<HH', data, p)
             headers.append(p); p += 4
             if not length:
-                entry_ok = address <= target < address+spans[0][2] if adjacent else target == address
-                if len(spans) >= (2 if adjacent else 3) and entry_ok:
+                entry_ok = address <= target < address+spans[0][2] if minimum == 2 else target == address
+                if len(spans) >= minimum and entry_ok:
                     prepared_bytes += total
                     if prepared_bytes > 16*1024*1024:
                         raise ValueError('static SPC upload budget exceeded')
@@ -562,6 +639,11 @@ def upload_blocks(data):
             if total > 262144 or target+length > 65536 or p+length > len(data):
                 break
             spans.append((target, p, length)); p += length
+    for start, entry, blocks in split_uploads(data, used):
+        prepared_bytes += sum(len(block) for _, block in blocks)
+        if prepared_bytes > 16*1024*1024:
+            raise ValueError('static SPC upload budget exceeded')
+        results.append((start, entry, blocks))
     return results
 
 

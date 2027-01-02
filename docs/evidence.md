@@ -683,6 +683,30 @@ that omits this dependency. This negative control does not qualify a Beta instal
 4. Repeat the extracted Beta install on a Unicode path, test physical controls
    and validate each target separately. No CI or release action ran here.
 
+## 2027-01-02 Windows x64 cold SPC uploads
+
+Use private empty state, no discovery images and deterministic entropy. Press
+Start for five frames every 45 from 90 until 1450 and A for five every 50 from
+280 until 2260. Hold Right on [1480,3220) and tap B for 25 frames every 60
+from 1500 until 3000. Stops below are frame counts, excluding preparation.
+
+| Cartridge | Previous SPC stop | Completed | Observed |
+| --- | ---: | ---: | --- |
+| Super Baseball Simulator 1.000 | 41 | 2,400 | Field and pitch |
+| SimCity 2000 | 48 | 2,450 | Map selection |
+| Super Mario Kart | 83 | 3,000 | Race underway, 379,365,066 native DSP operations |
+| Super Mario All-Stars + Super Mario World | 45 | 2,700 | World 1-1 |
+
+The last two streams crossed ROM windows. Their 50,247 and 29,949 payload
+bytes matched APURAM at the original stops. Those captures served only as
+comparison data. All four runs produced audio and accepted input. Concurrent
+builds preclude a speed claim. The map menu alone does not count as gameplay.
+
+The Windows x64 beta 0.6.1-beta.1 and CI 0.9.1-ci.52 launchers imported and
+reopened the fixture library on Unicode paths. The latter also reopened 20
+cartridges plus the IPL. Import counts do not establish gameplay or save
+coverage. Physical controls and a commercial PAL run remain unverified.
+
 ## Reproduction and remaining qualification
 
 Reproduce contract checks with `ctest --test-dir build --output-on-failure`.

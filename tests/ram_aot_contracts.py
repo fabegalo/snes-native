@@ -127,6 +127,36 @@ class WritableCodeContracts(unittest.TestCase):
         cpu, _, _ = discover(info, bytes(rom), {})
         self.assertIn((18, 0, bytes.fromhex('a95a')), cpu)
 
+    def test_split_spc_upload_requires_a_unique_complete_continuation(self):
+        code = bytes.fromhex('20cd7fbd') + bytes(range(28))
+        blocks = [(0x412, code), (0x830, b'\xf1'*23), (0x923, b'\xfa'*90)]
+        stream = b''.join(len(b).to_bytes(2, 'little') + addr.to_bytes(2, 'little') + b
+                          for addr, b in blocks) + bytes.fromhex('00001204')
+        for split in (18, 85):
+            start = 0x8000-split
+            head = b'\xff'*start + stream[:split]
+            tail = stream[split:]
+            rom = head + b'\xff'*0x8000 + tail
+            self.assertEqual(upload_blocks(rom), [(start, 0x412, blocks)])
+            self.assertEqual(upload_blocks(rom[:-1]), [])
+            self.assertEqual(upload_blocks(rom[:-2]+b'\x13\x04'), [])
+            self.assertEqual(upload_blocks(rom.ljust(0x18000, b'\xff') + tail), [])
+            self.assertEqual(upload_blocks(head+tail), [(start, 0x412, blocks)])
+
+    def test_single_spc_block_needs_stack_setup_and_exact_terminator(self):
+        for base, lead in ((0x320, b''), (0x4191, bytes.fromhex('8f00f48f00f520'))):
+            code = lead + bytes.fromhex('cd82bd') + bytes(range(32))
+            entry = base.to_bytes(2, 'little')
+            header = len(code).to_bytes(2, 'little') + entry
+            stream = header + code + b'\0\0' + entry
+            self.assertEqual(upload_blocks(b'\xff' + stream), [(1, base, [(base, code)])])
+            self.assertEqual(upload_blocks(stream[:-1]), [])
+            self.assertEqual(upload_blocks(stream[:-2] + (base+1).to_bytes(2, 'little')), [])
+            self.assertEqual(upload_blocks(stream.replace(b'\xbd', b'\0')), [])
+            self.assertEqual(upload_blocks(stream.replace(entry, b'\xf8\xff')), [])
+            self.assertEqual(upload_blocks(stream.replace(entry, b'\xf0\0')), [])
+            self.assertEqual(upload_blocks(header + bytes(len(code)) + b'\0\0' + entry + code), [])
+
     def test_complete_upload_stream_preserves_destinations_and_rejects_truncation(self):
         code, next_code = bytes(range(32)), bytes(range(32, 64))
         stream = b'\x20\x00\x00\x02' + code + b'\x20\x00\x20\x02' + next_code + b'\x00\x00\x01\x02'

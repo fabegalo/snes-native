@@ -118,7 +118,11 @@ consumes one, mirroring the CPU acknowledgement summary. Known stores after the 
 handshake become guarded candidates; unknown values, opcodes or control flow end
 the run, within explicit step budgets. It also
 recognizes bounded, terminated SPC700 upload streams and literal SM83 WRAM/HRAM
-writes. Sparse native bindings retain the physical destination and expected byte;
+writes. A single SPC block needs a stack initialization signature near entry and
+a terminating jump to its base. For split streams, a stronger prologue and at
+least three complete blocks must identify a unique second 32 KiB ROM window.
+The scan stops after 128 MiB of candidate pairs. Ambiguous continuations add no
+bindings. The native CPU still performs every transfer through the original bus. Sparse native bindings retain the physical destination and expected byte;
 holes in an upload are never filled with invented instructions. All propagation
 and instruction decoding for this analysis happen offline, without starting a
 discovery game session or writing originals.
