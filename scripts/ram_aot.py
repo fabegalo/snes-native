@@ -586,12 +586,30 @@ def split_uploads(data, known):
                 yield start, entry, match
 
 
+def stack_setup(data, start, length):
+    """Look for MOV X,#imm / MOV SP,X near entry, allowing port setup first."""
+    prefix = data[start:start+min(length, 32)]
+    return any(prefix[i] == 0xcd and prefix[i+2] == 0xbd for i in range(len(prefix)-2))
+
+
+def paired_upload(data, start, address):
+    """A bootstrap may be immediately followed by a driver at the same address."""
+    if start+4 > len(data):
+        return False
+    length, base = struct.unpack_from('<HH', data, start)
+    end = start+4+length
+    return (base == address and length >= 16 and base+length <= 65536 and end+4 <= len(data)
+            and struct.unpack_from('<HH', data, end) == (0, address)
+            and stack_setup(data, start+4, length))
+
+
 def upload_blocks(data):
     """IPL block streams: (length16, destination16, payload)*, (0, entry16).
 
-    Single blocks require a return to their start and a stack setup signature.
+    Single blocks require a return to their start and a local or paired stack signature.
     Otherwise require two adjacent or three non-adjacent blocks, a terminator
-    returning to the first code block, and bounded writes. Never fill holes.
+    returning to the leading contiguous run, and bounded writes. An internal jump to
+    stack setup also qualifies two sparse blocks. Never fill holes.
     """
     used = set()
     results = []
@@ -606,28 +624,32 @@ def upload_blocks(data):
         next_length, next_address = struct.unpack_from('<HH', data, end)
         if next_address+next_length > 65536:
             continue
+        adjacent = bool(next_length) and next_address == address+length
         if not next_length:
             # A repeated destination alone also matches ordinary graphics data.
-            # Look for MOV X,#imm / MOV SP,X near entry, allowing port setup first.
-            # This selects candidates only. Runtime still guards every address and byte.
             if next_address != address:
                 continue
-            prefix = data[start+4:min(end, start+4+32)]
-            if not any(prefix[i] == 0xcd and prefix[i+2] == 0xbd for i in range(len(prefix)-2)):
+            if not stack_setup(data, start+4, length) and not paired_upload(data, end+4, address):
                 continue
             minimum = 1
-        elif next_address == address+length:
+        elif adjacent:
             minimum = 2
         else:
             minimum = 3
+            # JMP abs can skip an embedded header before stack initialization.
+            if data[start+4] == 0x5f:
+                offset = struct.unpack_from('<H', data, start+5)[0] - address
+                if 3 <= offset < length and stack_setup(data, start+4+offset, length-offset):
+                    minimum = 2
         p, spans, headers, total = start, [], [], 0
+        code_end = address
         for _ in range(1024):
             if p+4 > len(data):
                 break
             length, target = struct.unpack_from('<HH', data, p)
             headers.append(p); p += 4
             if not length:
-                entry_ok = address <= target < address+spans[0][2] if minimum == 2 else target == address
+                entry_ok = address <= target < code_end if adjacent else target == address
                 if len(spans) >= minimum and entry_ok:
                     prepared_bytes += total
                     if prepared_bytes > 16*1024*1024:
@@ -638,6 +660,10 @@ def upload_blocks(data):
             total += length
             if total > 262144 or target+length > 65536 or p+length > len(data):
                 break
+            # An entry can be in a later chunk of the same contiguous code.
+            # Once a gap opens, subsequent data must not extend that range.
+            if target == address+total-length and code_end == target:
+                code_end += length
             spans.append((target, p, length)); p += length
     for start, entry, blocks in split_uploads(data, used):
         prepared_bytes += sum(len(block) for _, block in blocks)
@@ -651,14 +677,16 @@ SPC_BRANCHES = {0x2f: None, 0xd0: ('z', False), 0xf0: ('z', True), 0x10: ('n', F
                 0x30: ('n', True), 0x90: ('c', False), 0xb0: ('c', True)}
 
 
-def spc_loader_writes(entries, sequences, step_budget=8_000_000):
+def spc_loader_writes(entries, sequences, step_budget=8_000_000, *, bootstrap=False):
     """Offline co-analysis of statically uploaded SPC700 code with CPU handshakes.
 
     Each entry is IPL-uploaded code whose bytes the same CPU path supplied. It runs
     symbolically until its first port-0 wait, then once per recorded snapshot
     sequence; every wait (a $F4 read branching to itself) consumes one snapshot,
     the analysis counterpart of the CPU acknowledgement summary. Known stores made
-    after the first handshake become guarded candidates. Unknown values, opcodes or
+    after the first handshake become guarded candidates. A paired bootstrap
+    instead supplies its own complete image. Track its initial copies up to
+    the first wait, without synthesizing handshakes. Unknown values, opcodes or
     control flow end a run. This never runs in, or alters, the native machine.
     """
     found, total = set(), [0]
@@ -677,7 +705,7 @@ def spc_loader_writes(entries, sequences, step_budget=8_000_000):
             if 0xf0 <= address <= 0xff:
                 return
             ram[address] = value
-            if value is not None and sequence is not None and k >= 0:
+            if value is not None and (bootstrap or (sequence is not None and k >= 0)):
                 found.add((address, value))
                 if len(found) > 262144:
                     raise ValueError('static SPC loader variant budget exceeded')
@@ -734,6 +762,12 @@ def spc_loader_writes(entries, sequences, step_budget=8_000_000):
                 elif op == 0xcd: x = nz(b1)
                 else: y = nz(b1)
                 pc += 2
+            elif op == 0xaf:  # MOV (X)+,A. The increment leaves flags unchanged.
+                if x is None or dp(x) is None:
+                    return None
+                wr(dp(x), a)
+                x = (x+1) & 255
+                pc += 1
             elif op in (0x5d, 0x7d, 0xfd, 0xdd, 0xbd, 0x9d):  # register transfers
                 if op == 0x5d: x = nz(a)
                 elif op == 0x7d: a = nz(x)
@@ -833,6 +867,14 @@ def spc_loader_writes(entries, sequences, step_budget=8_000_000):
         return None
 
     for entry, image in sorted(entries):
+        if bootstrap:
+            # Unknown direct-page selection: analyze each legal value separately.
+            for page in (False, True):
+                ram = dict(enumerate(image, entry))
+                run((entry, None, None, None, None, dict(p=page, z=None, n=None, c=None), ram, -1), None)
+                if total[0] > step_budget:
+                    return found, False
+            continue
         paused = run((entry, None, None, None, None, dict(p=None, z=None, n=None, c=None), dict(image), -1), None)
         if paused is None:
             continue
@@ -861,9 +903,11 @@ def discover(info, rom, media):
         else:
             runs.append((kind, offset, bytearray([byte])))
     cpu = [(kind, base, bytes(b)) for kind, base, b in runs]
-    spc, streams, seen = [], [], set()
+    spc, streams, seen, bootstraps = [], [], set(), set()
     for role, data in sources.items():
         for offset, entry, blocks in upload_blocks(data):
+            if len(blocks) == 1 and paired_upload(data, offset+8+len(blocks[0][1]), entry):
+                bootstraps.add((entry, blocks[0][1]))
             streams.append(dict(source=role, offset=offset, entry=entry, blocks=len(blocks), bytes=sum(len(b) for _, b in blocks)))
             for base, block in blocks:
                 key = base, sha(block)
@@ -874,7 +918,8 @@ def discover(info, rom, media):
                     spc[-1] = spc[-1][0], spc[-1][1]+block
                 else:
                     spc.append((base, block))
-    for offset, byte in sorted(spc_literals | loader):
+    relocated, relocation_complete = spc_loader_writes(bootstraps, (), bootstrap=True)
+    for offset, byte in sorted(spc_literals | loader | relocated):
         if spc and spc[-1][0]+len(spc[-1][1]) == offset:
             spc[-1] = spc[-1][0], spc[-1][1]+bytes([byte])
         else:
@@ -885,6 +930,8 @@ def discover(info, rom, media):
     report = dict(method='static-input-analysis', complete=False, constant_write_variants=len(writes),
                   block_copies=copies, spc_uploads=streams,
                   spc_port_write_variants=len(spc_literals),
+                  spc_bootstrap_analysis=dict(entries=len(bootstraps), variants=len(relocated),
+                                              within_budget=relocation_complete),
                   spc_loader_analysis=dict(entries=len(transfers['entries']), handshake_sequences=len(transfers['sequences']),
                                            variants=len(loader - spc_literals), within_budget=loader_complete),
                   limitation='Unknown computed writes, decompression and indirect code sources are not proven complete.')

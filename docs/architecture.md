@@ -119,10 +119,17 @@ handshake become guarded candidates; unknown values, opcodes or control flow end
 the run, within explicit step budgets. It also
 recognizes bounded, terminated SPC700 upload streams and literal SM83 WRAM/HRAM
 writes. A single SPC block needs a stack initialization signature near entry and
-a terminating jump to its base. For split streams, a stronger prologue and at
-least three complete blocks must identify a unique second 32 KiB ROM window.
+a terminating jump to its base. An immediately following complete driver at the
+same base may supply the signature for a bootstrap. The symbolic loader tracks
+initial copies from the bootstrap under both direct-page selections, stopping
+at the first port wait. A jump into a later contiguous block must stay within
+the leading run of code. Two sparse blocks can qualify when the first jumps
+internally to stack setup and the stream terminates at its base.
+For split streams, a stronger prologue and at least three complete blocks
+must identify a unique second 32 KiB ROM window.
 The scan stops after 128 MiB of candidate pairs. Ambiguous continuations add no
-bindings. The native CPU still performs every transfer through the original bus. Sparse native bindings retain the physical destination and expected byte;
+bindings. The native CPU still performs every transfer through the original bus.
+Sparse native bindings retain the physical destination and expected byte;
 holes in an upload are never filled with invented instructions. All propagation
 and instruction decoding for this analysis happen offline, without starting a
 discovery game session or writing originals.

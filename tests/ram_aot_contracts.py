@@ -157,6 +157,55 @@ class WritableCodeContracts(unittest.TestCase):
             self.assertEqual(upload_blocks(stream.replace(entry, b'\xf0\0')), [])
             self.assertEqual(upload_blocks(header + bytes(len(code)) + b'\0\0' + entry + code), [])
 
+    def test_bootstrap_must_be_followed_by_complete_driver_at_same_base(self):
+        header = bytes.fromhex('20000003')
+        end = bytes.fromhex('00000003')
+        loader = header + bytes(range(32)) + end
+        driver = header + bytes.fromhex('cdffbd') + bytes(29) + end
+        self.assertEqual([off for off, _, _ in upload_blocks(loader+driver)], [0, len(loader)])
+        self.assertEqual(upload_blocks(loader+driver[:-1]), [])
+        self.assertEqual(upload_blocks(loader+driver.replace(b'\xbd', b'\0')), [])
+        relocated = driver.replace(b'\0\x03', b'\0\x04')
+        self.assertEqual([off for off, _, _ in upload_blocks(loader+relocated)], [len(loader)])
+
+    def test_paired_bootstrap_relocates_known_bytes_before_any_handshake(self):
+        from ram_aot import spc_loader_writes
+        # X=0, copy four bytes via indexed reads and post-increment stores.
+        copy = bytes.fromhex('cd00f51003afc80490f85f0000') + bytes(3) + bytes.fromhex('6f010203')
+        header = len(copy).to_bytes(2, 'little') + bytes.fromhex('0003')
+        end = bytes.fromhex('00000003')
+        driver = header + bytes.fromhex('cdffbd') + bytes(len(copy)-3) + end
+        _, spc, report = discover({'profile': 'cartridge'}, header+copy+end+driver, {})
+        prepared = {(base+n, value) for base, data in spc for n, value in enumerate(data)}
+        self.assertEqual(report['spc_bootstrap_analysis']['entries'], 1)
+        self.assertEqual({(n, v) for n, v in prepared if n < 0x200},
+                         {(base+i, b) for base in (0, 0x100) for i, b in enumerate(copy[-4:])})
+        # Unknown loads and writes into the I/O page cannot introduce code.
+        for code in ('cd00e50005af', '20cdffe872af', '20e8ffaf'):
+            found, _ = spc_loader_writes([(0x300, bytes.fromhex(code))], (), bootstrap=True)
+            self.assertFalse(found)
+        _, complete = spc_loader_writes([(0x300, copy)], (), step_budget=2, bootstrap=True)
+        self.assertFalse(complete)
+
+    def test_sparse_pair_needs_internal_jump_to_stack_setup(self):
+        head = bytes.fromhex('300000045f2804') + bytes(37) + bytes.fromhex('20cd91bd') + bytes(4)
+        tail = bytes.fromhex('10000009') + bytes(16) + bytes.fromhex('00000004')
+        self.assertEqual(upload_blocks(head+tail), [(0, 0x400, [(0x400, head[4:]), (0x900, bytes(16))])])
+        self.assertEqual(upload_blocks(head+tail[:-1]), [])
+        self.assertEqual(upload_blocks(head+tail[:-2]+b'\x01\x04'), [])
+        self.assertEqual(upload_blocks(head.replace(b'\x28', b'\x30')+tail), [])
+        self.assertEqual(upload_blocks(head.replace(b'\xbd', b'\0')+tail), [])
+
+    def test_jump_to_later_code_chunk_rejects_gaps_and_data(self):
+        def block(base, size):
+            return size.to_bytes(2, 'little') + base.to_bytes(2, 'little') + bytes([0x6f])*size
+
+        code = block(0x298, 32) + block(0x2b8, 32) + block(0x2d8, 14)
+        stream = code + block(0x580, 28) + block(0x2e6, 16)
+        self.assertEqual(upload_blocks(stream+block(0x2e5, 0))[0][1], 0x2e5)
+        for target in (0x297, 0x2e6, 0x400, 0x580):
+            self.assertEqual(upload_blocks(stream+block(target, 0)), [])
+
     def test_complete_upload_stream_preserves_destinations_and_rejects_truncation(self):
         code, next_code = bytes(range(32)), bytes(range(32, 64))
         stream = b'\x20\x00\x00\x02' + code + b'\x20\x00\x20\x02' + next_code + b'\x00\x00\x01\x02'

@@ -702,6 +702,14 @@ bytes matched APURAM at the original stops. Those captures served only as
 comparison data. All four runs produced audio and accepted input. Concurrent
 builds preclude a speed claim. The map menu alone does not count as gameplay.
 
+A second cold check with the same inputs through frame 1,750 reached the
+opening scene in Captain America and the Avengers, tower selection in Mortal
+Kombat 3 and the maze in Ms. Pac-Man. The first two originally stopped at
+frames 210 and 267. The latter stopped at 32. In the paired loader, all 97
+bytes copied to direct page zero matched the original stop. The Mask passed
+its audio stop at 26 but stopped on unprepared CPU code at 27. These checks
+do not establish later progress.
+
 The Windows x64 beta 0.6.1-beta.1 and CI 0.9.1-ci.52 launchers imported and
 reopened the fixture library on Unicode paths. The latter also reopened 20
 cartridges plus the IPL. Import counts do not establish gameplay or save
